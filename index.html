@@ -66,6 +66,27 @@
       </div>
     </header>
 
+    <!-- Optional Limited-Resource Bar (shown on levels with move/push limits) -->
+    <div id="resource-strip" class="resource-strip" hidden aria-label="Remaining level resources">
+      <div class="res-item">
+        <span class="res-label">MOVES</span>
+        <div class="res-track" aria-hidden="true">
+          <div id="moves-bar" class="res-fill res-fill--moves"></div>
+        </div>
+        <span id="hud-moves" class="res-value">00/00</span>
+      </div>
+
+      <div class="res-divider" aria-hidden="true"></div>
+
+      <div class="res-item">
+        <span class="res-label">PUSHES</span>
+        <div class="res-track" aria-hidden="true">
+          <div id="pushes-bar" class="res-fill res-fill--pushes"></div>
+        </div>
+        <span id="hud-pushes" class="res-value">00/00</span>
+      </div>
+    </div>
+
     <!-- Main Playable Canvas Stage -->
     <main class="stage-frame">
       <div id="canvas-wrap" class="canvas-wrap">

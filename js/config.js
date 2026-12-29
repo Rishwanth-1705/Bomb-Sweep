@@ -92,7 +92,9 @@
         name: "SECTOR 02 — SWITCHYARD",
         spawn: { col: 5, row: 3 },
         timeLimit: 52, // Tighter tactical run for 5 timed bombs & 2 blast gates
-        // Brand-new arena with 19 solid walls sealing West and East Safe Zone bays.
+        moveLimit: 82, // Challenging but fair (optimal clean route = 67 moves)
+        pushLimit: 26, // Challenging but fair (optimal clean route = 20 pushes)
+        // Brand-new arena with 18 solid walls sealing West and East Safe Zone bays.
         walls: [
           [5, 0], [6, 0],
           [1, 1], [10, 1],
@@ -100,7 +102,6 @@
           [9, 3], [10, 3], [11, 3],
           [0, 4], [1, 4], [2, 4],
           [3, 5], [9, 5], [10, 5], [11, 5],
-          [3, 6],
         ],
         // Three designated safe zones (West bay, East bay, South chamber).
         safeZones: [
@@ -113,7 +114,7 @@
           [3, 1],
           [8, 1],
           [1, 6],
-          [8, 6],
+          [8, 5],
         ],
         // Environmental switches that unlock linked blast gates (step on or push a bomb over).
         switches: [

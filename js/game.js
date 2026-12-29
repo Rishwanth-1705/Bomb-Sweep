@@ -50,6 +50,10 @@
       this.levelCompleteTimer = 0;
       this.detonationSector = "";
       this.currentLevelName = BombSweep.Config.LEVELS[0].name;
+      this.moveLimit = null;
+      this.pushLimit = null;
+      this.movesRemaining = null;
+      this.pushesRemaining = null;
 
       this._rafId = null;
       this._lastTimestamp = 0;
@@ -168,6 +172,39 @@
       this._syncHud();
     }
 
+    _triggerResourceGameOver(cause) {
+      if (this.state !== BombSweep.GameState.PLAYING || this.pendingGameOver || this.pendingLevelComplete) {
+        return;
+      }
+
+      this.pendingGameOver = true;
+      this.gameOverCause = cause;
+      this.gameOverTimer = 0.35;
+      this.detonationSector = "";
+      this.input.setMovementEnabled(false);
+      this.sound.playBump();
+      this.hud.setStatus(cause === "pushes" ? "NO PUSHES" : "NO MOVES", "danger");
+      this._syncHud();
+    }
+
+    _hasSecuringBomb() {
+      return this.bombs.bombs.some((b) => b.securing);
+    }
+
+    _checkResourceExhaustion() {
+      if (this.state !== BombSweep.GameState.PLAYING || this.pendingGameOver || this.pendingLevelComplete) {
+        return;
+      }
+      // Allow a clutch final move/push to finish sliding a bomb onto a safe zone first
+      if (this.bombsRemaining === 0 || this._hasSecuringBomb()) return;
+
+      if (this.pushLimit !== null && this.pushesRemaining <= 0) {
+        this._triggerResourceGameOver("pushes");
+      } else if (this.moveLimit !== null && this.movesRemaining <= 0) {
+        this._triggerResourceGameOver("moves");
+      }
+    }
+
     _triggerLevelComplete() {
       if (this.state !== BombSweep.GameState.PLAYING || this.pendingGameOver || this.pendingLevelComplete) {
         return;
@@ -194,6 +231,10 @@
       this.score = startingScore;
       this.elapsedSeconds = 0;
       this.timeRemaining = levelCfg.timeLimit || 45;
+      this.moveLimit = typeof levelCfg.moveLimit === "number" ? levelCfg.moveLimit : null;
+      this.pushLimit = typeof levelCfg.pushLimit === "number" ? levelCfg.pushLimit : null;
+      this.movesRemaining = this.moveLimit;
+      this.pushesRemaining = this.pushLimit;
       this.level = levelCfg.level;
       this.currentLevelName = levelCfg.name || `SECTOR ${String(levelCfg.level).padStart(2, "0")}`;
       this.bombsSecured = 0;
@@ -223,8 +264,30 @@
     }
 
     _handleMove(dx, dy, dir, isFreshTap = false) {
-      if (this.state !== BombSweep.GameState.PLAYING) return;
+      if (
+        this.state !== BombSweep.GameState.PLAYING ||
+        this.pendingGameOver ||
+        this.pendingLevelComplete
+      ) {
+        return;
+      }
       this.sound.unlock();
+
+      // Strictly prevent actions once move or push resources reach zero
+      if (this.moveLimit !== null && this.movesRemaining <= 0) {
+        if (isFreshTap) this.sound.playBump();
+        this._checkResourceExhaustion();
+        return;
+      }
+
+      const targetCol = this.player.col + dx;
+      const targetRow = this.player.row + dy;
+      const isBombAhead = this.bombs.hasBombAt(targetCol, targetRow);
+      if (isBombAhead && this.pushLimit !== null && this.pushesRemaining <= 0) {
+        if (isFreshTap) this.sound.playBump();
+        this._checkResourceExhaustion();
+        return;
+      }
 
       const result = this.player.tryMove(dx, dy, dir, this.grid, isFreshTap, this.bombs);
 
@@ -235,12 +298,22 @@
       }
 
       if (result.moved) {
+        if (this.moveLimit !== null) {
+          this.movesRemaining = Math.max(0, this.movesRemaining - 1);
+        }
+        if (result.pushed && this.pushLimit !== null) {
+          this.pushesRemaining = Math.max(0, this.pushesRemaining - 1);
+        }
+
         if (result.pushed) {
           this.sound.playPush();
         } else {
           this.sound.playMove();
         }
         this._onPlayerStep(result.col, result.row);
+
+        // Lock controls immediately if resources hit zero (unless a securing bomb finishes the level)
+        this._checkResourceExhaustion();
       } else if (!result.busy && isFreshTap) {
         this.sound.playBump();
       }
@@ -290,6 +363,10 @@
         level: this.level,
         bombsRemaining: this.bombsRemaining,
         bombsSecured: this.bombsSecured,
+        moveLimit: this.moveLimit,
+        movesRemaining: this.movesRemaining,
+        pushLimit: this.pushLimit,
+        pushesRemaining: this.pushesRemaining,
         sectorLabel:
           this.state === BombSweep.GameState.PLAYING
             ? this.grid.getSectorLabel(this.player.col, this.player.row)
@@ -397,6 +474,8 @@
 
             if (this.bombsRemaining === 0 && !this.pendingGameOver) {
               this._triggerLevelComplete();
+            } else {
+              this._checkResourceExhaustion();
             }
           },
           onCrateDestroyed: () => {

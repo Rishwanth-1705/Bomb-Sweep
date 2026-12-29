@@ -40,6 +40,11 @@
       this.statusDot = document.getElementById("status-dot");
       this.statusText = document.getElementById("status-text");
       this.coordEl = document.getElementById("coord-readout");
+      this.resourceStrip = document.getElementById("resource-strip");
+      this.movesEl = document.getElementById("hud-moves");
+      this.movesBarEl = document.getElementById("moves-bar");
+      this.pushesEl = document.getElementById("hud-pushes");
+      this.pushesBarEl = document.getElementById("pushes-bar");
 
       this._lastFormattedTime = "";
       this._lastScore = null;
@@ -47,6 +52,8 @@
       this._lastBombs = null;
       this._lastSecured = null;
       this._lastCoord = "";
+      this._lastMovesText = "";
+      this._lastPushesText = "";
     }
 
     bindActions({ onStart, onRestart, onNextLevel, onMenu, onToggleSound }) {
@@ -174,16 +181,31 @@
 
     showGameOver({ score, bombsSecured, totalBombs, timeRemaining, sectorLabel, cause = "detonation" }) {
       if (this.gameOverKickerEl) {
-        this.gameOverKickerEl.textContent =
-          cause === "timeout" ? "TIME EXPIRED" : "DETONATION DETECTED";
+        if (cause === "timeout") {
+          this.gameOverKickerEl.textContent = "TIME EXPIRED";
+        } else if (cause === "moves") {
+          this.gameOverKickerEl.textContent = "OUT OF MOVES";
+        } else if (cause === "pushes") {
+          this.gameOverKickerEl.textContent = "OUT OF PUSHES";
+        } else {
+          this.gameOverKickerEl.textContent = "DETONATION DETECTED";
+        }
       }
       if (this.gameOverReasonEl) {
-        this.gameOverReasonEl.textContent =
-          cause === "timeout"
-            ? "The sector countdown reached zero before all bombs were secured."
-            : sectorLabel
+        if (cause === "timeout") {
+          this.gameOverReasonEl.textContent =
+            "The sector countdown reached zero before all bombs were secured.";
+        } else if (cause === "moves") {
+          this.gameOverReasonEl.textContent =
+            "You ran out of moves before all bombs were secured.";
+        } else if (cause === "pushes") {
+          this.gameOverReasonEl.textContent =
+            "You ran out of pushes before all bombs were secured.";
+        } else {
+          this.gameOverReasonEl.textContent = sectorLabel
             ? `Bomb detonated in Sector ${sectorLabel} outside a safe zone.`
             : "A bomb detonated outside a designated safe zone.";
+        }
       }
       if (this.goScoreEl) {
         this.goScoreEl.textContent = String(Math.max(0, Math.floor(score))).padStart(6, "0");
@@ -197,7 +219,18 @@
       this.setScreen(BombSweep.GameState.GAME_OVER);
     }
 
-    update({ score, timeRemaining, level, bombsRemaining, bombsSecured = 0, sectorLabel }) {
+    update({
+      score,
+      timeRemaining,
+      level,
+      bombsRemaining,
+      bombsSecured = 0,
+      sectorLabel,
+      moveLimit = null,
+      movesRemaining = null,
+      pushLimit = null,
+      pushesRemaining = null,
+    }) {
       if (score !== this._lastScore && this.scoreEl) {
         const increased = this._lastScore !== null && score > this._lastScore;
         this._lastScore = score;
@@ -237,6 +270,39 @@
       if (sectorLabel !== this._lastCoord && this.coordEl) {
         this._lastCoord = sectorLabel;
         this.coordEl.textContent = sectorLabel ? `SECTOR ${sectorLabel}` : "SECTOR --";
+      }
+
+      // Limited-resource bar (moves & pushes) — shown only when level sets limits
+      const hasLimits = moveLimit !== null || pushLimit !== null;
+      if (this.resourceStrip) {
+        this.resourceStrip.hidden = !hasLimits;
+      }
+      if (hasLimits) {
+        this._updateResourceMeter(this.movesEl, this.movesBarEl, movesRemaining, moveLimit, "_lastMovesText");
+        this._updateResourceMeter(this.pushesEl, this.pushesBarEl, pushesRemaining, pushLimit, "_lastPushesText");
+      }
+    }
+
+    _updateResourceMeter(valueEl, barEl, remaining, limit, cacheKey) {
+      if (limit === null || limit <= 0) return;
+      const safeRem = Math.max(0, remaining);
+      const ratio = Math.max(0, Math.min(1, safeRem / limit));
+      const isCritical = ratio <= 0.15;
+      const isWarning = !isCritical && ratio <= 0.3;
+      const text = `${String(safeRem).padStart(2, "0")}/${String(limit).padStart(2, "0")}`;
+
+      if (valueEl && this[cacheKey] !== text) {
+        this[cacheKey] = text;
+        valueEl.textContent = text;
+      }
+      if (valueEl) {
+        valueEl.classList.toggle("is-critical", isCritical);
+        valueEl.classList.toggle("is-warning", isWarning);
+      }
+      if (barEl) {
+        barEl.style.width = `${(ratio * 100).toFixed(1)}%`;
+        barEl.classList.toggle("is-critical", isCritical);
+        barEl.classList.toggle("is-warning", isWarning);
       }
     }
 
