@@ -12,6 +12,7 @@
       this.canvasWrap = document.getElementById("canvas-wrap");
 
       const gridCfg = BombSweep.Config.GRID;
+      this.sound = new BombSweep.SoundManager();
       this.grid = new BombSweep.Grid(gridCfg.cols, gridCfg.rows);
       this.bombs = new BombSweep.BombManager();
       this.player = new BombSweep.Player(
@@ -32,6 +33,7 @@
       this.elapsedSeconds = 0;
       this.level = 1;
       this.bombsRemaining = 0;
+      this.bombsSecured = 0;
 
       this._rafId = null;
       this._lastTimestamp = 0;
@@ -43,7 +45,12 @@
       this.hud.bindActions({
         onStart: () => this.startGame(),
         onMenu: () => this.returnToMenu(),
+        onToggleSound: () => {
+          const muted = this.sound.toggleMute();
+          this.hud.setMuted(muted);
+        },
       });
+      this.hud.setMuted(this.sound.isMuted());
 
       this.input.attach();
       this._bindResize();
@@ -58,11 +65,13 @@
     startGame() {
       if (this.state === BombSweep.GameState.PLAYING) return;
 
+      this.sound.unlock();
       this._resetRunState();
       this.state = BombSweep.GameState.PLAYING;
       this.input.setMovementEnabled(true);
       this.hud.setScreen(this.state);
       this._syncHud();
+      this.sound.playStart();
     }
 
     returnToMenu() {
@@ -85,8 +94,13 @@
       this.score = 0;
       this.elapsedSeconds = 0;
       this.level = levelCfg.level;
+      this.bombsSecured = 0;
 
-      this.grid.resetTiles(levelCfg.walls || [], levelCfg.crates || []);
+      this.grid.resetTiles(
+        levelCfg.walls || [],
+        levelCfg.crates || [],
+        levelCfg.safeZones || []
+      );
       this.bombs.spawnFromLevel(levelCfg.bombs || [], this.grid);
       this.bombsRemaining = this.bombs.getActiveCount();
 
@@ -96,6 +110,7 @@
 
     _handleMove(dx, dy, dir, isFreshTap = false) {
       if (this.state !== BombSweep.GameState.PLAYING) return;
+      this.sound.unlock();
 
       const result = this.player.tryMove(dx, dy, dir, this.grid, isFreshTap, this.bombs);
 
@@ -106,7 +121,14 @@
       }
 
       if (result.moved) {
+        if (result.pushed) {
+          this.sound.playPush();
+        } else {
+          this.sound.playMove();
+        }
         this._onPlayerStep(result.col, result.row);
+      } else if (!result.busy && isFreshTap) {
+        this.sound.playBump();
       }
     }
 
@@ -125,6 +147,7 @@
         elapsedSeconds: this.elapsedSeconds,
         level: this.level,
         bombsRemaining: this.bombsRemaining,
+        bombsSecured: this.bombsSecured,
         sectorLabel:
           this.state === BombSweep.GameState.PLAYING
             ? this.grid.getSectorLabel(this.player.col, this.player.row)
@@ -175,8 +198,22 @@
         tickTimers: this.state === BombSweep.GameState.PLAYING,
         playerPos: this.player.getGridPosition(),
         callbacks: {
+          onBombTick: (isCritical) => {
+            this.sound.playTick(isCritical);
+          },
+          onBombSecured: (_bomb, { isClutch, points }) => {
+            this.bombsSecured += 1;
+            this.score += points;
+            this.bombsRemaining = this.bombs.getActiveCount();
+            this.sound.playSecured(isClutch);
+            if (this.bombsRemaining === 0) {
+              this.sound.playAllSecured();
+            }
+            this._syncHud();
+          },
           onCrateDestroyed: () => {
             this.score += BombSweep.Config.SCORE.crateDestroyed;
+            this.sound.playCrateBreak();
           },
           onPlayerBlastHit: () => {
             this.player.triggerHitFlash();
@@ -186,6 +223,7 @@
           },
           onBombDetonated: () => {
             this.bombsRemaining = this.bombs.getActiveCount();
+            this.sound.playExplosion();
             this._syncHud();
           },
         },

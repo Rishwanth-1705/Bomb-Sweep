@@ -11,6 +11,8 @@
       this.timerEl = document.getElementById("hud-timer");
       this.levelEl = document.getElementById("hud-level");
       this.bombsEl = document.getElementById("hud-bombs");
+      this.securedEl = document.getElementById("hud-secured");
+      this.soundBtn = document.getElementById("sound-btn");
       this.menuBtn = document.getElementById("menu-btn");
       this.startBtn = document.getElementById("start-btn");
       this.titleOverlay = document.getElementById("title-overlay");
@@ -22,16 +24,27 @@
       this._lastScore = null;
       this._lastLevel = null;
       this._lastBombs = null;
+      this._lastSecured = null;
       this._lastCoord = "";
     }
 
-    bindActions({ onStart, onMenu }) {
+    bindActions({ onStart, onMenu, onToggleSound }) {
       if (this.startBtn) {
         this.startBtn.addEventListener("click", onStart);
       }
       if (this.menuBtn) {
         this.menuBtn.addEventListener("click", onMenu);
       }
+      if (this.soundBtn && onToggleSound) {
+        this.soundBtn.addEventListener("click", onToggleSound);
+      }
+    }
+
+    setMuted(muted) {
+      if (!this.soundBtn) return;
+      this.soundBtn.textContent = muted ? "SFX OFF" : "SFX ON";
+      this.soundBtn.setAttribute("aria-pressed", String(Boolean(muted)));
+      this.soundBtn.classList.toggle("hud-btn--muted", Boolean(muted));
     }
 
     setScreen(gameState) {
@@ -51,10 +64,12 @@
       }
     }
 
-    update({ score, elapsedSeconds, level, bombsRemaining, sectorLabel }) {
+    update({ score, elapsedSeconds, level, bombsRemaining, bombsSecured = 0, sectorLabel }) {
       if (score !== this._lastScore && this.scoreEl) {
+        const increased = this._lastScore !== null && score > this._lastScore;
         this._lastScore = score;
         this.scoreEl.textContent = String(Math.max(0, Math.floor(score))).padStart(6, "0");
+        if (increased) this._pulseElement(this.scoreEl);
       }
 
       const formattedTime = this._formatTime(elapsedSeconds);
@@ -73,10 +88,23 @@
         this.bombsEl.textContent = String(Math.max(0, bombsRemaining)).padStart(2, "0");
       }
 
+      if (bombsSecured !== this._lastSecured && this.securedEl) {
+        const increased = this._lastSecured !== null && bombsSecured > this._lastSecured;
+        this._lastSecured = bombsSecured;
+        this.securedEl.textContent = String(Math.max(0, bombsSecured)).padStart(2, "0");
+        if (increased) this._pulseElement(this.securedEl);
+      }
+
       if (sectorLabel !== this._lastCoord && this.coordEl) {
         this._lastCoord = sectorLabel;
         this.coordEl.textContent = sectorLabel ? `SECTOR ${sectorLabel}` : "SECTOR --";
       }
+    }
+
+    _pulseElement(el) {
+      el.classList.remove("is-pulsing");
+      void el.offsetWidth; // Force reflow so consecutive pulses restart cleanly
+      el.classList.add("is-pulsing");
     }
 
     _formatTime(totalSeconds) {

@@ -47,9 +47,19 @@
           <span class="hud-label">BOMBS LEFT</span>
           <span id="hud-bombs" class="hud-value">00</span>
         </div>
+
+        <div class="hud-divider" aria-hidden="true"></div>
+
+        <div class="hud-stat hud-stat--safe">
+          <span class="hud-label">SECURED</span>
+          <span id="hud-secured" class="hud-value">00</span>
+        </div>
       </div>
 
       <div class="hud-actions">
+        <button id="sound-btn" class="hud-btn" type="button" aria-pressed="false" title="Toggle sound effects">
+          SFX ON
+        </button>
         <button id="menu-btn" class="hud-btn" type="button" hidden title="Return to title screen (Esc)">
           MENU
         </button>
@@ -117,6 +127,7 @@
 
   <!-- Ordered classic scripts so index.html works seamlessly via file:// and HTTP servers -->
   <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
   <script src="js/input.js"></script>
   <script src="js/grid.js"></script>
   <script src="js/bombs.js"></script>

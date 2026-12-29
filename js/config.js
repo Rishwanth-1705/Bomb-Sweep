@@ -46,6 +46,8 @@
 
     SCORE: {
       crateDestroyed: 100,     // Points awarded when a bomb shatters a destructible crate
+      bombSecured: 250,        // Base points for securing a bomb in a safe zone
+      clutchBonus: 100,        // Extra points when secured with <= criticalThreshold left
     },
 
     LEVELS: [
@@ -64,6 +66,12 @@
           [7, 5], [8, 5],
           [2, 6], [9, 6],
         ],
+        // Designated glowing safe zones [col, row] that disarm and secure pushed bombs.
+        safeZones: [
+          [1, 3],
+          [7, 1],
+          [10, 7],
+        ],
         // Destructible supply crates [col, row] that shatter on blast impact.
         crates: [
           [1, 0],
@@ -73,14 +81,14 @@
           [6, 6],
           [11, 6],
         ],
-        // Staggered timer bombs placed across the map (pushable in 4 directions).
+        // Staggered timer bombs placed across the map (pushable into safe zones).
         bombs: [
-          { col: 1, row: 2, timer: 5.5, radius: 2 },
-          { col: 4, row: 2, timer: 7.0, radius: 2 },
-          { col: 7, row: 3, timer: 8.5, radius: 2 }, // Open lanes near spawn for immediate pushing
-          { col: 10, row: 6, timer: 9.5, radius: 2 },
-          { col: 6, row: 5, timer: 11.0, radius: 2 },
-          { col: 5, row: 5, timer: 13.5, radius: 2 }, // Chain-reacts from [6, 5]
+          { col: 1, row: 2, timer: 11.0, radius: 2 },  // 1 push down into [1, 3]
+          { col: 7, row: 3, timer: 13.5, radius: 2 },  // 2 pushes up into [7, 1]
+          { col: 10, row: 6, timer: 16.0, radius: 2 }, // 1 push down into [10, 7]
+          { col: 4, row: 3, timer: 18.0, radius: 2 },  // Open row-3 push lane to [1, 3]
+          { col: 6, row: 5, timer: 21.0, radius: 2 },
+          { col: 5, row: 5, timer: 24.0, radius: 2 },  // Chain-reacts from [6, 5]
         ],
       },
     ],
@@ -113,6 +121,9 @@
       bombHighlight: "#495259",
       bombBand: "#f2a93b",
       bombDanger: "#ff4f3a",
+      safeZone: "#38d996",
+      safeZoneGlow: "rgba(56, 217, 150, 0.48)",
+      safeZoneCore: "rgba(56, 217, 150, 0.16)",
       collisionFlash: "#ff7a45",
       coordText: "rgba(176, 192, 185, 0.62)",
       amber: "#f2a93b",

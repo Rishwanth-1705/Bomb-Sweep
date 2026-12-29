@@ -96,7 +96,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 18px;
+  gap: 14px;
   flex: 1;
 }
 
@@ -104,7 +104,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 80px;
+  min-width: 68px;
 }
 
 .hud-label {
@@ -129,6 +129,29 @@ body {
   color: var(--accent-amber);
 }
 
+.hud-stat--safe .hud-value {
+  color: #38d996;
+}
+
+.hud-value.is-pulsing {
+  animation: hud-pulse 320ms ease-out;
+}
+
+@keyframes hud-pulse {
+  0% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  40% {
+    transform: scale(1.22);
+    filter: brightness(1.4);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
 .hud-divider {
   width: 1px;
   height: 28px;
@@ -138,7 +161,13 @@ body {
 .hud-actions {
   display: flex;
   justify-content: flex-end;
-  min-width: 148px;
+  gap: 8px;
+  min-width: 168px;
+}
+
+.hud-btn--muted {
+  color: var(--text-muted);
+  border-color: var(--border-subtle);
 }
 
 .hud-btn {

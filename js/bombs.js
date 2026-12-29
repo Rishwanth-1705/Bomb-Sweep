@@ -19,6 +19,7 @@
       this.bombs = [];
       this.explosions = [];
       this.particles = [];
+      this.popups = [];
       this._nextId = 1;
     }
 
@@ -26,6 +27,7 @@
       this.bombs = [];
       this.explosions = [];
       this.particles = [];
+      this.popups = [];
       this._nextId = 1;
     }
 
@@ -57,8 +59,10 @@
           rollPhase: 0,
           duration,
           remaining: duration,
+          lastTickSecond: Math.ceil(duration),
           blastRadius: item.radius ?? cfg.defaultRadius,
           chainTriggered: false,
+          securing: false, // True while sliding onto a safe zone (countdown frozen for clutch saves)
           pulsePhase: Math.random() * Math.PI * 2,
           movable: true,
         });
@@ -140,8 +144,20 @@
       bomb.isMoving = true;
       bomb.isBumping = false;
 
+      // Immediately lock the countdown if pushed onto a safe zone before reaching zero
+      if (grid.isSafeZone(bomb.col, bomb.row) && bomb.remaining > 0) {
+        bomb.securing = true;
+        bomb.chainTriggered = false;
+      }
+
       this._spawnPushSkidDust(bomb.fromCol, bomb.fromRow, dx, dy);
-      return { pushed: true, reason: null, destCol: bomb.col, destRow: bomb.row };
+      return {
+        pushed: true,
+        securing: bomb.securing,
+        reason: null,
+        destCol: bomb.col,
+        destRow: bomb.row,
+      };
     }
 
     /**
@@ -190,7 +206,9 @@
      * Passing tickTimers=false keeps bombs visibly blinking on the title screen.
      */
     update(dt, grid, { tickTimers = true, playerPos = null, callbacks = {} } = {}) {
-      const bumpDur = BombSweep.Config.BOMB.bumpDuration;
+      const cfg = BombSweep.Config.BOMB;
+      const bumpDur = cfg.bumpDuration;
+      const toSecure = [];
 
       // Advance smooth bomb sliding and blocked-push rattle animations
       for (const bomb of this.bombs) {
@@ -208,6 +226,10 @@
             bomb.renderRow = bomb.row;
             bomb.isMoving = false;
             bomb.rollPhase = 0;
+
+            if (bomb.securing || (grid.isSafeZone(bomb.col, bomb.row) && bomb.remaining > 0)) {
+              toSecure.push(bomb);
+            }
           }
         }
 
@@ -219,18 +241,41 @@
         }
       }
 
+      // Resolve bombs that finished arriving on safe zones
+      for (const bomb of toSecure) {
+        const idx = this.bombs.indexOf(bomb);
+        if (idx === -1) continue;
+        this._secureBomb(bomb, idx, grid, callbacks);
+      }
+
       if (tickTimers) {
         const toDetonate = [];
 
         for (const bomb of this.bombs) {
+          if (bomb.securing) continue; // Frozen mid-slide into a safe zone
+
           bomb.remaining -= dt;
+
+          // Subtle audible warning tick each second when countdown enters warning/critical phase
+          const currentSec = Math.ceil(bomb.remaining);
+          if (
+            currentSec < bomb.lastTickSecond &&
+            currentSec > 0 &&
+            bomb.remaining <= cfg.warnThreshold
+          ) {
+            bomb.lastTickSecond = currentSec;
+            if (callbacks.onBombTick) {
+              callbacks.onBombTick(bomb.remaining <= cfg.criticalThreshold);
+            }
+          }
+
           if (bomb.remaining <= 0) {
             toDetonate.push(bomb);
           }
         }
 
         for (const bomb of toDetonate) {
-          // Guard in case already removed
+          // Guard in case already removed or secured
           const idx = this.bombs.indexOf(bomb);
           if (idx === -1) continue;
           this._detonate(bomb, idx, grid, playerPos, callbacks);
@@ -259,6 +304,37 @@
         p.vx *= p.drag;
         p.vy *= p.drag;
         p.rot += p.vRot * dt;
+      }
+
+      // Update floating score/status popups
+      for (let i = this.popups.length - 1; i >= 0; i--) {
+        const pop = this.popups[i];
+        pop.age += dt;
+        if (pop.age >= pop.life) {
+          this.popups.splice(i, 1);
+        }
+      }
+    }
+
+    _secureBomb(bomb, index, grid, callbacks) {
+      const cfg = BombSweep.Config.BOMB;
+      const scoreCfg = BombSweep.Config.SCORE;
+      this.bombs.splice(index, 1);
+
+      const isClutch = bomb.remaining <= cfg.criticalThreshold;
+      const points = scoreCfg.bombSecured + (isClutch ? scoreCfg.clutchBonus : 0);
+
+      grid.triggerSafeZonePulse(bomb.col, bomb.row);
+      this._spawnSecuredParticles(bomb.col, bomb.row);
+      this._spawnPopup(
+        bomb.col,
+        bomb.row,
+        isClutch ? `CLUTCH +${points}!` : `SECURED +${points}`,
+        isClutch ? "#ffd466" : "#6dffbf"
+      );
+
+      if (callbacks.onBombSecured) {
+        callbacks.onBombSecured(bomb, { isClutch, points });
       }
     }
 
@@ -294,6 +370,7 @@
         if (grid.destroyCrate(crate.col, crate.row)) {
           cratesBroken++;
           this._spawnCrateDebris(crate.col, crate.row);
+          this._spawnPopup(crate.col, crate.row, `+${BombSweep.Config.SCORE.crateDestroyed}`, "#ffd17c");
           if (callbacks.onCrateDestroyed) {
             callbacks.onCrateDestroyed(crate.col, crate.row);
           }
@@ -342,8 +419,9 @@
         this._renderExplosion(ctx, grid, exp);
       }
 
-      // 4. Flying debris, embers, and smoke
+      // 4. Flying debris, embers, smoke, and floating feedback popups
       this._renderParticles(ctx, grid);
+      this._renderPopups(ctx, grid);
     }
 
     _renderDangerPreviews(ctx, grid, time) {
@@ -353,7 +431,9 @@
       const size = cellSize - gap;
 
       ctx.save();
+      // Never show danger preview for a bomb being safely contained
       for (const bomb of this.bombs) {
+        if (bomb.securing) continue;
         if (bomb.remaining > cfg.warnThreshold && !bomb.chainTriggered) continue;
 
         const isCritical = bomb.remaining <= cfg.criticalThreshold || bomb.chainTriggered;
@@ -675,6 +755,37 @@
       }
     }
 
+    _spawnSecuredParticles(col, row) {
+      for (let i = 0; i < 16; i++) {
+        const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.25;
+        const speed = 0.8 + Math.random() * 1.65;
+        this.particles.push({
+          kind: "secure",
+          col,
+          row,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 0.35,
+          size: 0.055 + Math.random() * 0.035,
+          age: 0,
+          life: 0.45 + Math.random() * 0.26,
+          drag: 0.92,
+          rot: 0,
+          vRot: 0,
+        });
+      }
+    }
+
+    _spawnPopup(col, row, text, color) {
+      this.popups.push({
+        col,
+        row,
+        text,
+        color,
+        age: 0,
+        life: 1.05,
+      });
+    }
+
     _spawnWallSparks(col, row, dx, dy) {
       for (let i = 0; i < 5; i++) {
         const spread = (Math.random() - 0.5) * 1.4;
@@ -722,6 +833,16 @@
           ctx.fillRect(-s, -s * 0.55, s * 2, s * 1.1);
           ctx.strokeRect(-s, -s * 0.55, s * 2, s * 1.1);
           ctx.restore();
+        } else if (p.kind === "secure") {
+          const r = Math.max(1.5, cellSize * p.size * (1 - progress * 0.35));
+          ctx.fillStyle = progress < 0.35 ? "#e8fff4" : "#38d996";
+          ctx.shadowColor = "rgba(56, 217, 150, 0.7)";
+          ctx.shadowBlur = 8;
+          ctx.globalAlpha = alpha;
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
         } else {
           const r = Math.max(1.2, cellSize * p.size * (1 - progress * 0.45));
           ctx.fillStyle = progress < 0.4 ? "#ffe184" : "#ff6b3d";
@@ -732,6 +853,31 @@
         }
       }
 
+      ctx.restore();
+    }
+
+    _renderPopups(ctx, grid) {
+      if (this.popups.length === 0) return;
+
+      const { cellSize } = grid.metrics;
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const fontSize = Math.max(11, Math.min(14, Math.floor(cellSize * 0.23)));
+      ctx.font = `700 ${fontSize}px "JetBrains Mono", Consolas, monospace`;
+
+      for (const pop of this.popups) {
+        const pos = grid.cellToWorldCenter(pop.col, pop.row);
+        const t = pop.age / pop.life;
+        const alpha = t < 0.6 ? 1 : Math.max(0, 1 - (t - 0.6) / 0.4);
+        const y = pos.y - cellSize * (0.35 + t * 0.78);
+
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "rgba(10, 14, 12, 0.85)";
+        ctx.fillText(pop.text, pos.x + 1, y + 1.5);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, pos.x, y);
+      }
       ctx.restore();
     }
 

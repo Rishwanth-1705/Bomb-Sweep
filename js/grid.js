@@ -13,6 +13,7 @@
       this.tiles = [];
       this.collisionFlashes = [];
       this.wallFlashes = [];
+      this.safeZonePulses = [];
       this.metrics = {
         cellSize: 56,
         originX: 0,
@@ -23,12 +24,14 @@
       this.resetTiles();
     }
 
-    resetTiles(wallCoords = [], crateCoords = []) {
+    resetTiles(wallCoords = [], crateCoords = [], safeZoneCoords = []) {
       const wallSet = new Set(wallCoords.map(([c, r]) => `${c},${r}`));
       const crateSet = new Set(crateCoords.map(([c, r]) => `${c},${r}`));
+      const safeSet = new Set(safeZoneCoords.map(([c, r]) => `${c},${r}`));
       this.tiles = [];
       this.collisionFlashes = [];
       this.wallFlashes = [];
+      this.safeZonePulses = [];
 
       for (let row = 0; row < this.rows; row++) {
         const rowData = [];
@@ -42,6 +45,7 @@
             col,
             row,
             type,
+            isSafeZone: type === "floor" && safeSet.has(key),
             visited: false,
             scorched: 0, // Persistent charred blast mark intensity [0..1]
             state: "idle",
@@ -49,6 +53,15 @@
         }
         this.tiles.push(rowData);
       }
+    }
+
+    isSafeZone(col, row) {
+      const tile = this.getTile(col, row);
+      return Boolean(tile && tile.isSafeZone);
+    }
+
+    triggerSafeZonePulse(col, row) {
+      this.safeZonePulses.push({ col, row, age: 0, duration: 0.65 });
     }
 
     inBounds(col, row) {
@@ -152,6 +165,14 @@
         wf.age += dt;
         if (wf.age >= wf.duration) {
           this.wallFlashes.splice(i, 1);
+        }
+      }
+
+      for (let i = this.safeZonePulses.length - 1; i >= 0; i--) {
+        const sp = this.safeZonePulses[i];
+        sp.age += dt;
+        if (sp.age >= sp.duration) {
+          this.safeZonePulses.splice(i, 1);
         }
       }
     }
@@ -290,6 +311,11 @@
             ctx.fill();
           }
 
+          // Designated glowing safe zone pad
+          if (tile.isSafeZone) {
+            this._drawSafeZoneTile(ctx, x, y, size, radius, colors, cellSize, time);
+          }
+
           // Subtle top bevel highlight
           ctx.fillStyle = colors.tileHighlight;
           ctx.fillRect(x + radius, y + 1, Math.max(0, size - radius * 2), 2);
@@ -332,7 +358,8 @@
         }
       }
 
-      // Render collision feedback flashes along blocked edges and heat flashes on walls hit by blasts
+      // Render safe zone celebration surges, wall heat flashes, and collision feedback
+      this._renderSafeZonePulses(ctx, colors);
       this._renderWallHeatFlashes(ctx, colors);
       this._renderCollisionFlashes(ctx, colors);
 
@@ -490,6 +517,120 @@
       ctx.strokeStyle = colors.crateEdge;
       this._roundRect(ctx, x + 0.5, y + 0.5, size - 1, size - 1, radius);
       ctx.stroke();
+    }
+
+    _drawSafeZoneTile(ctx, x, y, size, radius, colors, cellSize, time) {
+      const cx = x + size / 2;
+      const cy = y + size / 2;
+      const pulse = 0.5 + 0.5 * Math.sin(time * 3.4);
+
+      ctx.save();
+
+      // Soft outer emerald halo radiating across the pad
+      const halo = ctx.createRadialGradient(cx, cy, size * 0.08, cx, cy, size * 0.62);
+      halo.addColorStop(0, `rgba(56, 217, 150, ${(0.22 + pulse * 0.14).toFixed(3)})`);
+      halo.addColorStop(0.65, `rgba(56, 217, 150, ${(0.08 + pulse * 0.06).toFixed(3)})`);
+      halo.addColorStop(1, "rgba(56, 217, 150, 0)");
+      ctx.fillStyle = halo;
+      this._roundRect(ctx, x, y, size, size, radius);
+      ctx.fill();
+
+      // Subtle glowing inner bevel frame
+      const inset = 3;
+      ctx.strokeStyle = `rgba(56, 217, 150, ${(0.55 + pulse * 0.38).toFixed(3)})`;
+      ctx.lineWidth = 1.75;
+      ctx.shadowColor = colors.safeZoneGlow;
+      ctx.shadowBlur = 8 + pulse * 6;
+      this._roundRect(ctx, x + inset, y + inset, size - inset * 2, size - inset * 2, Math.max(2, radius - 1));
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Subtle diagonal safe stripes along the inner pad
+      ctx.save();
+      this._roundRect(ctx, x + inset + 1, y + inset + 1, size - (inset + 1) * 2, size - (inset + 1) * 2, Math.max(2, radius - 2));
+      ctx.clip();
+      ctx.strokeStyle = "rgba(56, 217, 150, 0.1)";
+      ctx.lineWidth = 4;
+      for (let d = -size; d < size * 2; d += 12) {
+        ctx.beginPath();
+        ctx.moveTo(x + d, y);
+        ctx.lineTo(x + d - size, y + size);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Animated inward corner chevron brackets
+      const cOff = Math.max(5, Math.floor(size * 0.14)) - pulse * 1.5;
+      const cLen = Math.max(5, Math.floor(size * 0.14));
+      ctx.strokeStyle = `rgba(145, 255, 206, ${(0.62 + pulse * 0.34).toFixed(3)})`;
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = "round";
+
+      // TL, TR, BL, BR corner marks
+      ctx.beginPath();
+      ctx.moveTo(x + cOff, y + cOff + cLen);
+      ctx.lineTo(x + cOff, y + cOff);
+      ctx.lineTo(x + cOff + cLen, y + cOff);
+
+      ctx.moveTo(x + size - cOff - cLen, y + cOff);
+      ctx.lineTo(x + size - cOff, y + cOff);
+      ctx.lineTo(x + size - cOff, y + cOff + cLen);
+
+      ctx.moveTo(x + cOff, y + size - cOff - cLen);
+      ctx.lineTo(x + cOff, y + size - cOff);
+      ctx.lineTo(x + cOff + cLen, y + size - cOff);
+
+      ctx.moveTo(x + size - cOff - cLen, y + size - cOff);
+      ctx.lineTo(x + size - cOff, y + size - cOff);
+      ctx.lineTo(x + size - cOff, y + size - cOff - cLen);
+      ctx.stroke();
+
+      // Crisp engraved "SAFE" label at center
+      const fontSize = Math.max(8, Math.min(11, Math.floor(cellSize * 0.19)));
+      ctx.font = `700 ${fontSize}px "JetBrains Mono", Consolas, monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = `rgba(185, 255, 224, ${(0.6 + pulse * 0.32).toFixed(3)})`;
+      ctx.fillText("SAFE", cx, cy + 0.5);
+
+      ctx.restore();
+    }
+
+    _renderSafeZonePulses(ctx, colors) {
+      if (this.safeZonePulses.length === 0) return;
+
+      const { cellSize, originX, originY } = this.metrics;
+      const gap = BombSweep.Config.GRID.tileGap;
+      const size = cellSize - gap;
+
+      ctx.save();
+      for (const sp of this.safeZonePulses) {
+        const t = Math.min(1, sp.age / sp.duration);
+        const easeOut = 1 - Math.pow(1 - t, 3);
+        const fade = 1 - t;
+        const cx = originX + (sp.col + 0.5) * cellSize;
+        const cy = originY + (sp.row + 0.5) * cellSize;
+
+        // Expanding glowing containment ring
+        ctx.strokeStyle = colors.safeZone;
+        ctx.globalAlpha = fade * 0.9;
+        ctx.lineWidth = Math.max(1.5, (1 - t) * 5.5);
+        ctx.shadowColor = colors.safeZoneGlow;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(cx, cy, cellSize * (0.28 + easeOut * 1.15), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Brief bright pad flash
+        const x = originX + sp.col * cellSize + gap / 2;
+        const y = originY + sp.row * cellSize + gap / 2;
+        ctx.fillStyle = "#b9ffe0";
+        ctx.globalAlpha = fade * 0.45;
+        this._roundRect(ctx, x, y, size, size, BombSweep.Config.GRID.tileRadius);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     _renderWallHeatFlashes(ctx, colors) {
