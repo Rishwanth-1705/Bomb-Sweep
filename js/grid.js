@@ -16,6 +16,7 @@
       this.safeZonePulses = [];
       this.switches = [];
       this.gates = [];
+      this.movingBarriers = [];
       this.switchPulses = [];
       this.metrics = {
         cellSize: 56,
@@ -32,7 +33,8 @@
       crateCoords = [],
       safeZoneCoords = [],
       switchConfigs = [],
-      gateConfigs = []
+      gateConfigs = [],
+      movingBarrierConfigs = []
     ) {
       const wallSet = new Set(wallCoords.map(([c, r]) => `${c},${r}`));
       const crateSet = new Set(crateCoords.map(([c, r]) => `${c},${r}`));
@@ -42,6 +44,41 @@
       this.wallFlashes = [];
       this.safeZonePulses = [];
       this.switchPulses = [];
+
+      this.movingBarriers = movingBarrierConfigs.map((mb) => {
+        const path = [];
+        const dx = Math.sign(mb.endCol - mb.startCol);
+        const dy = Math.sign(mb.endRow - mb.startRow);
+        let c = mb.startCol;
+        let r = mb.startRow;
+        path.push({ col: c, row: r });
+        let safety = 0;
+        while ((c !== mb.endCol || r !== mb.endRow) && safety < 40) {
+          c += dx;
+          r += dy;
+          path.push({ col: c, row: r });
+          safety++;
+        }
+        return {
+          id: mb.id,
+          path,
+          pathIndex: 0,
+          stepDir: 1,
+          col: mb.startCol,
+          row: mb.startRow,
+          renderCol: mb.startCol,
+          renderRow: mb.startRow,
+          fromCol: mb.startCol,
+          fromRow: mb.startRow,
+          isMoving: false,
+          moveElapsed: 0,
+          moveDuration: mb.moveDuration || 0.42,
+          pauseDuration: mb.pauseDuration || 0.65,
+          pauseTimer: (mb.pauseDuration || 0.65) * 0.6,
+          waiting: false,
+          color: mb.color || "#ff6b57",
+        };
+      });
 
       this.gates = gateConfigs.map((g) => ({
         id: g.id,
@@ -102,6 +139,17 @@
     isGateClosed(col, row) {
       const gate = this.getGateAt(col, row);
       return Boolean(gate && !gate.open);
+    }
+
+    hasMovingBarrierAt(col, row) {
+      return this.movingBarriers.some((mb) => {
+        if (mb.col === col && mb.row === row) return true;
+        // Treat the vacated origin tile as briefly clear only once almost done sliding
+        if (mb.isMoving && mb.fromCol === col && mb.fromRow === row) {
+          return mb.moveElapsed < mb.moveDuration * 0.45;
+        }
+        return false;
+      });
     }
 
     /**
@@ -192,7 +240,14 @@
 
     isWalkable(col, row, bombManager = null) {
       if (!this.inBounds(col, row)) return false;
-      if (this.isWall(col, row) || this.isCrate(col, row) || this.isGateClosed(col, row)) return false;
+      if (
+        this.isWall(col, row) ||
+        this.isCrate(col, row) ||
+        this.isGateClosed(col, row) ||
+        this.hasMovingBarrierAt(col, row)
+      ) {
+        return false;
+      }
       if (bombManager && bombManager.hasBombAt(col, row)) return false;
       return true;
     }
@@ -238,6 +293,9 @@
       if (this.isGateClosed(targetCol, targetRow)) {
         return { allowed: false, reason: "gate", col: targetCol, row: targetRow };
       }
+      if (this.hasMovingBarrierAt(targetCol, targetRow)) {
+        return { allowed: false, reason: "barrier", col: targetCol, row: targetRow };
+      }
       if (bombManager && bombManager.hasBombAt(targetCol, targetRow)) {
         // Player can attempt to push this bomb via BombManager.tryPush().
         return { allowed: false, reason: "bomb", col: targetCol, row: targetRow };
@@ -266,7 +324,7 @@
       });
     }
 
-    update(dt) {
+    update(dt, { animateBarriers = true, playerPos = null, bombManager = null } = {}) {
       for (let i = this.collisionFlashes.length - 1; i >= 0; i--) {
         const flash = this.collisionFlashes[i];
         flash.age += dt;
@@ -317,6 +375,78 @@
         if (sp.age >= sp.duration) {
           this.switchPulses.splice(i, 1);
         }
+      }
+
+      // Advance oscillating armored moving barriers along their rail tracks
+      if (animateBarriers) {
+        this._updateMovingBarriers(dt, playerPos, bombManager);
+      }
+    }
+
+    _updateMovingBarriers(dt, playerPos, bombManager) {
+      for (const mb of this.movingBarriers) {
+        if (mb.path.length < 2) continue;
+
+        if (mb.isMoving) {
+          mb.moveElapsed += dt;
+          const t = Math.min(1, mb.moveElapsed / mb.moveDuration);
+          // Smooth ease-in-out glide between adjacent rail tiles
+          const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+          mb.renderCol = mb.fromCol + (mb.col - mb.fromCol) * eased;
+          mb.renderRow = mb.fromRow + (mb.row - mb.fromRow) * eased;
+
+          if (t >= 1) {
+            mb.renderCol = mb.col;
+            mb.renderRow = mb.row;
+            mb.isMoving = false;
+            // Pause briefly at rail endpoints; keep cruising smoothly through middle tiles
+            const atEndpoint = mb.pathIndex === 0 || mb.pathIndex === mb.path.length - 1;
+            mb.pauseTimer = atEndpoint ? mb.pauseDuration : 0.08;
+            if (atEndpoint) {
+              mb.stepDir = mb.pathIndex === 0 ? 1 : -1;
+            }
+          }
+          continue;
+        }
+
+        if (mb.pauseTimer > 0) {
+          mb.pauseTimer = Math.max(0, mb.pauseTimer - dt);
+          if (mb.pauseTimer > 0) continue;
+        }
+
+        // Determine next rail tile and reverse cleanly at endpoints
+        let nextIndex = mb.pathIndex + mb.stepDir;
+        if (nextIndex < 0 || nextIndex >= mb.path.length) {
+          mb.stepDir *= -1;
+          nextIndex = mb.pathIndex + mb.stepDir;
+        }
+        const nextTile = mb.path[nextIndex];
+
+        // Safety guard: never crush player, bomb, or another barrier — wait patiently
+        const playerBlocking = Boolean(
+          playerPos && playerPos.col === nextTile.col && playerPos.row === nextTile.row
+        );
+        const bombBlocking = Boolean(
+          bombManager && bombManager.hasBombAt(nextTile.col, nextTile.row)
+        );
+        const barrierBlocking = this.movingBarriers.some(
+          (other) => other !== mb && other.col === nextTile.col && other.row === nextTile.row
+        );
+
+        if (playerBlocking || bombBlocking || barrierBlocking) {
+          mb.waiting = true;
+          continue;
+        }
+
+        mb.waiting = false;
+        mb.fromCol = mb.col;
+        mb.fromRow = mb.row;
+        mb.col = nextTile.col;
+        mb.row = nextTile.row;
+        mb.pathIndex = nextIndex;
+        mb.moveElapsed = 0;
+        mb.isMoving = true;
       }
     }
 
@@ -504,9 +634,15 @@
       // Render switch-to-gate floor conduit lines beneath plates/gates
       this._renderPowerConduits(ctx, time);
 
+      // Render recessed rail tracks for moving barriers
+      this._renderMovingBarrierTracks(ctx, time);
+
       // Render floor switches and animated blast gates
       this._renderSwitches(ctx, time);
       this._renderGates(ctx, colors, time);
+
+      // Render oscillating armored moving patrol barriers
+      this._renderMovingBarriers(ctx, colors, time);
 
       // Render safe zone/switch celebration surges, wall heat flashes, and collision feedback
       this._renderSwitchPulses(ctx);
@@ -953,6 +1089,136 @@
       ctx.restore();
     }
 
+    _renderMovingBarrierTracks(ctx, time) {
+      if (this.movingBarriers.length === 0) return;
+
+      const { cellSize } = this.metrics;
+      ctx.save();
+      for (const mb of this.movingBarriers) {
+        if (mb.path.length < 2) continue;
+        const first = mb.path[0];
+        const last = mb.path[mb.path.length - 1];
+        const a = this.cellToWorldCenter(first.col, first.row);
+        const b = this.cellToWorldCenter(last.col, last.row);
+
+        // Dark recessed steel rail bed
+        ctx.strokeStyle = "rgba(12, 16, 15, 0.72)";
+        ctx.lineWidth = Math.max(8, cellSize * 0.2);
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+
+        // Twin inner guide rails
+        const isVert = first.col === last.col;
+        const railOff = Math.max(2.5, cellSize * 0.055);
+        ctx.strokeStyle = "rgba(255, 107, 87, 0.28)";
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([6, 6]);
+        ctx.lineDashOffset = -time * 18 * mb.stepDir;
+        ctx.beginPath();
+        if (isVert) {
+          ctx.moveTo(a.x - railOff, a.y);
+          ctx.lineTo(b.x - railOff, b.y);
+          ctx.moveTo(a.x + railOff, a.y);
+          ctx.lineTo(b.x + railOff, b.y);
+        } else {
+          ctx.moveTo(a.x, a.y - railOff);
+          ctx.lineTo(b.x, b.y - railOff);
+          ctx.moveTo(a.x, a.y + railOff);
+          ctx.lineTo(b.x, b.y + railOff);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // End bumper caps
+        for (const endPt of [a, b]) {
+          ctx.fillStyle = "#2b3532";
+          ctx.strokeStyle = "rgba(255, 107, 87, 0.55)";
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.arc(endPt.x, endPt.y, Math.max(4, cellSize * 0.09), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    _renderMovingBarriers(ctx, colors, time) {
+      if (this.movingBarriers.length === 0) return;
+
+      const { cellSize } = this.metrics;
+      const gap = BombSweep.Config.GRID.tileGap;
+      const size = cellSize - gap;
+      const radius = Math.min(6, Math.floor(cellSize * 0.12));
+
+      ctx.save();
+      for (const mb of this.movingBarriers) {
+        const center = this.cellToWorldCenter(mb.renderCol, mb.renderRow);
+        const x = center.x - size / 2 + 2;
+        const y = center.y - size / 2 + 2;
+        const w = size - 4;
+        const h = size - 4;
+        const pulse = 0.5 + 0.5 * Math.sin(time * (mb.waiting ? 12 : 5));
+        const accent = mb.waiting ? colors.amber : mb.color;
+
+        // Ground contact shadow
+        ctx.fillStyle = "rgba(0, 0, 0, 0.44)";
+        this._roundRect(ctx, x + 1, y + 4, w, h, radius);
+        ctx.fill();
+
+        // Dark armored sled base
+        ctx.fillStyle = "#2d2626";
+        this._roundRect(ctx, x, y, w, h, radius);
+        ctx.fill();
+
+        // Raised hazard top plate
+        const topH = h - Math.max(4, Math.floor(cellSize * 0.1));
+        ctx.fillStyle = "#463737";
+        this._roundRect(ctx, x, y, w, topH, radius);
+        ctx.fill();
+
+        // Diagonal warning stripes clipped cleanly inside the top plate
+        ctx.save();
+        this._roundRect(ctx, x + 3, y + 3, w - 6, topH - 6, Math.max(2, radius - 2));
+        ctx.clip();
+        ctx.strokeStyle = mb.waiting ? "rgba(242, 169, 59, 0.42)" : "rgba(255, 107, 87, 0.42)";
+        ctx.lineWidth = Math.max(3, cellSize * 0.085);
+        for (let d = -w; d < w * 2; d += 12) {
+          ctx.beginPath();
+          ctx.moveTo(x + d, y);
+          ctx.lineTo(x + d - topH, y + topH);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Crisp glowing perimeter frame
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.8;
+        ctx.shadowColor = accent;
+        ctx.shadowBlur = mb.waiting ? 10 : 6;
+        this._roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, radius);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Center blinking beacon light
+        ctx.fillStyle = accent;
+        ctx.globalAlpha = 0.55 + pulse * 0.45;
+        ctx.beginPath();
+        ctx.arc(center.x, y + topH / 2, Math.max(3.5, cellSize * 0.09), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        ctx.fillStyle = "#fff1e8";
+        ctx.beginPath();
+        ctx.arc(center.x, y + topH / 2, Math.max(1.5, cellSize * 0.038), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     _renderSafeZonePulses(ctx, colors) {
       if (this.safeZonePulses.length === 0) return;
 
@@ -1046,8 +1312,14 @@
         }
         ctx.stroke();
 
-        // Highlight blocked interior wall, crate, gate, or bomb tile subtly
-        if (f.reason === "wall" || f.reason === "crate" || f.reason === "gate" || f.reason === "bomb") {
+        // Highlight blocked interior wall, crate, gate, barrier, or bomb tile subtly
+        if (
+          f.reason === "wall" ||
+          f.reason === "crate" ||
+          f.reason === "gate" ||
+          f.reason === "barrier" ||
+          f.reason === "bomb"
+        ) {
           const wx = originX + (f.fromCol + f.dx) * cellSize + gap / 2;
           const wy = originY + (f.fromRow + f.dy) * cellSize + gap / 2;
           ctx.globalAlpha = alpha * 0.28;

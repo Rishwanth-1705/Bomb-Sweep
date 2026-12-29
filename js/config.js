@@ -145,13 +145,13 @@
         level: 3,
         name: "SECTOR 03 — GAUNTLET",
         spawn: { col: 5, row: 4 },
-        timeLimit: 56,
-        moveLimit: 78,
+        timeLimit: 62, // Balanced for moving barriers, narrow funnels, and 6 bombs
+        moveLimit: 82, // Challenging but fair (optimal clear ≈ 63 moves + timing buffer)
         pushLimit: 26,
         briefing: [
-          "Final sector: secure all 6 timed bombs before time, moves, or pushes run out.",
-          "Switch A unlocks the North vault. Bombs pushed onto safe zones are permanently disarmed.",
-          "Every second left on a bomb awards bonus speed points!",
+          "Final gauntlet: navigate narrow funnels to secure all 6 timed bombs.",
+          "Time your steps and pushes around moving red patrol barriers — they never crush you.",
+          "Step on Switch A to open the North vault; every second left earns speed bonuses!",
         ],
         walls: [
           [4, 0], [7, 0],
@@ -160,6 +160,7 @@
           [1, 3], [10, 3],
           [1, 5], [10, 5],
           [3, 7], [8, 7],
+          [0, 2], [11, 2], // Narrows upper outer flanks for tighter routing
         ],
         safeZones: [
           [5, 0],
@@ -176,13 +177,32 @@
         gates: [
           { id: "gate-north", col: 5, row: 2, orientation: "vertical", color: "#a78bfa", label: "A" },
         ],
+        // Moving armored patrol barriers oscillating smoothly along industrial rail tracks.
+        movingBarriers: [
+          {
+            id: "mb-west",
+            startCol: 4, startRow: 6,
+            endCol: 4, endRow: 4,
+            moveDuration: 0.42,
+            pauseDuration: 0.65,
+            color: "#ff6b57",
+          },
+          {
+            id: "mb-east",
+            startCol: 7, startRow: 3,
+            endCol: 7, endRow: 5,
+            moveDuration: 0.42,
+            pauseDuration: 0.65,
+            color: "#ff6b57",
+          },
+        ],
         bombs: [
-          { col: 5, row: 3, timer: 18.0, radius: 2 }, // Push UP through Gate A -> [5, 0]
-          { col: 3, row: 5, timer: 21.0, radius: 2 }, // Push UP + LEFT -> [0, 4]
-          { col: 8, row: 5, timer: 24.0, radius: 2 }, // Push UP + RIGHT -> [11, 4]
-          { col: 6, row: 4, timer: 28.0, radius: 2 }, // Push RIGHT -> [11, 4]
-          { col: 2, row: 4, timer: 32.0, radius: 2 }, // Push LEFT -> [0, 4]
-          { col: 9, row: 4, timer: 36.0, radius: 2 }, // Push RIGHT -> [11, 4]
+          { col: 5, row: 3, timer: 20.0, radius: 2 }, // Push UP through Gate A -> [5, 0]
+          { col: 3, row: 5, timer: 24.0, radius: 2 }, // Push UP + LEFT -> [0, 4]
+          { col: 8, row: 5, timer: 28.0, radius: 2 }, // Push UP + RIGHT -> [11, 4]
+          { col: 6, row: 4, timer: 32.0, radius: 2 }, // Time past East barrier -> [11, 4]
+          { col: 2, row: 4, timer: 36.0, radius: 2 }, // Narrow West funnel -> [0, 4]
+          { col: 9, row: 4, timer: 40.0, radius: 2 }, // Narrow East funnel -> [11, 4]
         ],
       },
     ],

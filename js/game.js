@@ -278,7 +278,8 @@
         levelCfg.crates || [],
         levelCfg.safeZones || [],
         levelCfg.switches || [],
-        levelCfg.gates || []
+        levelCfg.gates || [],
+        levelCfg.movingBarriers || []
       );
       this.bombs.spawnFromLevel(levelCfg.bombs || [], this.grid);
       this.totalBombs = this.bombs.getActiveCount();
@@ -477,7 +478,14 @@
         }
       }
 
-      this.grid.update(dt);
+      this.grid.update(dt, {
+        animateBarriers:
+          this.state === BombSweep.GameState.PLAYING &&
+          !this.pendingGameOver &&
+          !this.pendingLevelComplete,
+        playerPos: this.player.getGridPosition(),
+        bombManager: this.bombs,
+      });
       this.bombs.update(dt, this.grid, {
         tickTimers:
           this.state === BombSweep.GameState.PLAYING &&

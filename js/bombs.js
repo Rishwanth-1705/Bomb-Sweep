@@ -115,6 +115,9 @@
       if (grid.isGateClosed && grid.isGateClosed(destCol, destRow)) {
         return { allowed: false, reason: "gate", destCol, destRow };
       }
+      if (grid.hasMovingBarrierAt && grid.hasMovingBarrierAt(destCol, destRow)) {
+        return { allowed: false, reason: "barrier", destCol, destRow };
+      }
       if (this.hasBombAt(destCol, destRow)) {
         return { allowed: false, reason: "bomb", destCol, destRow };
       }
@@ -193,6 +196,10 @@
 
           if (grid.isGateClosed && grid.isGateClosed(col, row)) {
             break; // Closed armored blast gates shield what's behind them
+          }
+
+          if (grid.hasMovingBarrierAt && grid.hasMovingBarrierAt(col, row)) {
+            break; // Moving patrol barriers also block blast waves
           }
 
           if (grid.isCrate(col, row)) {
