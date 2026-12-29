@@ -1,0 +1,172 @@
+/**
+ * BOMB SWEEP — Main Game Controller
+ * Coordinates the game loop, state transitions, resizing, and module hooks.
+ * Bomb mechanics are intentionally NOT implemented yet — see _onPlayerStep() for expansion.
+ */
+(function (root) {
+  const BombSweep = (root.BombSweep = root.BombSweep || {});
+
+  class Game {
+    constructor() {
+      this.canvas = document.getElementById("game-canvas");
+      this.canvasWrap = document.getElementById("canvas-wrap");
+
+      const gridCfg = BombSweep.Config.GRID;
+      this.grid = new BombSweep.Grid(gridCfg.cols, gridCfg.rows);
+      this.player = new BombSweep.Player(
+        Math.floor(gridCfg.cols / 2) - 1,
+        Math.floor(gridCfg.rows / 2)
+      );
+      this.renderer = new BombSweep.SceneRenderer(this.canvas);
+      this.hud = new BombSweep.HudController();
+
+      this.input = new BombSweep.InputManager({
+        onMove: (dx, dy, dir) => this._handleMove(dx, dy, dir),
+        onStart: () => this.startGame(),
+        onMenu: () => this.returnToMenu(),
+      });
+
+      this.state = BombSweep.GameState.MENU;
+      this.score = 0;
+      this.elapsedSeconds = 0;
+      this.level = 1;
+      this.bombsRemaining = 0;
+
+      this._rafId = null;
+      this._lastTimestamp = 0;
+      this._totalTime = 0;
+      this._resizeObserver = null;
+    }
+
+    init() {
+      this.hud.bindActions({
+        onStart: () => this.startGame(),
+        onMenu: () => this.returnToMenu(),
+      });
+
+      this.input.attach();
+      this._bindResize();
+      this._resetRunState();
+      this.hud.setScreen(this.state);
+      this._syncHud();
+
+      this._lastTimestamp = performance.now();
+      this._loop(this._lastTimestamp);
+    }
+
+    startGame() {
+      if (this.state === BombSweep.GameState.PLAYING) return;
+
+      this._resetRunState();
+      this.state = BombSweep.GameState.PLAYING;
+      this.input.setMovementEnabled(true);
+      this.hud.setScreen(this.state);
+      this._syncHud();
+    }
+
+    returnToMenu() {
+      if (this.state === BombSweep.GameState.MENU) return;
+
+      this.state = BombSweep.GameState.MENU;
+      this.input.setMovementEnabled(false);
+      this._resetRunState();
+      this.hud.setScreen(this.state);
+      this._syncHud();
+    }
+
+    _resetRunState() {
+      const levelCfg = BombSweep.Config.LEVELS[0];
+      const startCol = Math.floor(this.grid.cols / 2) - 1;
+      const startRow = Math.floor(this.grid.rows / 2);
+
+      this.score = 0;
+      this.elapsedSeconds = 0;
+      this.level = levelCfg.level;
+      this.bombsRemaining = levelCfg.bombsRemaining;
+
+      this.grid.resetTiles();
+      this.player.reset(startCol, startRow);
+      this.grid.markVisited(startCol, startRow);
+    }
+
+    _handleMove(dx, dy, dir) {
+      if (this.state !== BombSweep.GameState.PLAYING) return;
+
+      const moved = this.player.tryMove(dx, dy, dir, this.grid);
+      if (moved) {
+        this._onPlayerStep(this.player.col, this.player.row);
+      }
+    }
+
+    /**
+     * Expansion hook called whenever the player steps onto a new grid tile.
+     * Future tile inspection, scoring, and bomb mechanics can plug in cleanly here.
+     */
+    _onPlayerStep(col, row) {
+      this.grid.markVisited(col, row);
+      this._syncHud();
+    }
+
+    _syncHud() {
+      this.hud.update({
+        score: this.score,
+        elapsedSeconds: this.elapsedSeconds,
+        level: this.level,
+        bombsRemaining: this.bombsRemaining,
+        sectorLabel:
+          this.state === BombSweep.GameState.PLAYING
+            ? this.grid.getSectorLabel(this.player.col, this.player.row)
+            : "--",
+      });
+    }
+
+    _bindResize() {
+      const updateSize = () => {
+        if (!this.canvasWrap) return;
+        const rect = this.canvasWrap.getBoundingClientRect();
+        this.renderer.resize(rect.width, rect.height);
+        this.grid.computeLayout(this.renderer.width, this.renderer.height);
+      };
+
+      updateSize();
+
+      if (typeof ResizeObserver === "function" && this.canvasWrap) {
+        this._resizeObserver = new ResizeObserver(updateSize);
+        this._resizeObserver.observe(this.canvasWrap);
+      }
+      window.addEventListener("resize", updateSize);
+    }
+
+    _loop(timestamp) {
+      const rawDt = (timestamp - this._lastTimestamp) / 1000;
+      this._lastTimestamp = timestamp;
+      const dt = Math.min(0.05, Math.max(0, rawDt));
+      this._totalTime += dt;
+
+      if (this.state === BombSweep.GameState.PLAYING) {
+        this.elapsedSeconds += dt;
+        this.input.update(dt);
+        this._syncHud();
+      }
+
+      this.player.update(dt);
+
+      this.renderer.render({
+        grid: this.grid,
+        player: this.player,
+        time: this._totalTime,
+        dt,
+      });
+
+      this._rafId = requestAnimationFrame((ts) => this._loop(ts));
+    }
+  }
+
+  BombSweep.Game = Game;
+
+  window.addEventListener("DOMContentLoaded", () => {
+    const game = new Game();
+    BombSweep.instance = game;
+    game.init();
+  });
+})(window);

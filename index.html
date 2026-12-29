@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BOMB SWEEP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@500;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <!-- Top HUD Console Bar -->
+    <header class="hud-bar" aria-label="Game status">
+      <div class="hud-brand">
+        <span class="hazard-pip" aria-hidden="true"></span>
+        <span class="hud-title">BOMB SWEEP</span>
+      </div>
+
+      <div class="hud-metrics">
+        <div class="hud-stat">
+          <span class="hud-label">SCORE</span>
+          <span id="hud-score" class="hud-value">000000</span>
+        </div>
+
+        <div class="hud-divider" aria-hidden="true"></div>
+
+        <div class="hud-stat">
+          <span class="hud-label">TIMER</span>
+          <span id="hud-timer" class="hud-value">00:00</span>
+        </div>
+
+        <div class="hud-divider" aria-hidden="true"></div>
+
+        <div class="hud-stat">
+          <span class="hud-label">LEVEL</span>
+          <span id="hud-level" class="hud-value">01</span>
+        </div>
+
+        <div class="hud-divider" aria-hidden="true"></div>
+
+        <div class="hud-stat hud-stat--alert">
+          <span class="hud-label">BOMBS LEFT</span>
+          <span id="hud-bombs" class="hud-value">00</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="menu-btn" class="hud-btn" type="button" hidden title="Return to title screen (Esc)">
+          MENU
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Playable Canvas Stage -->
+    <main class="stage-frame">
+      <div id="canvas-wrap" class="canvas-wrap">
+        <canvas
+          id="game-canvas"
+          width="960"
+          height="600"
+          aria-label="Bomb Sweep game field"
+        ></canvas>
+
+        <!-- Title Screen Overlay -->
+        <div id="title-overlay" class="title-overlay" role="dialog" aria-labelledby="game-title">
+          <div class="title-card">
+            <div class="hazard-bar" aria-hidden="true"></div>
+            <p class="title-kicker">TACTICAL FIELD UNIT // READY</p>
+            <h1 id="game-title" class="game-title">BOMB SWEEP</h1>
+            <p class="title-subtitle">
+              Navigate the tactical grid and prepare for field clearance operations.
+            </p>
+
+            <button id="start-btn" class="start-btn" type="button">
+              <span class="start-btn-icon" aria-hidden="true">▶</span>
+              <span>START GAME</span>
+            </button>
+
+            <div class="title-controls" aria-label="Controls">
+              <span class="key-group">
+                <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
+              </span>
+              <span class="key-sep">or</span>
+              <span class="key-group">
+                <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>
+              </span>
+              <span class="key-desc">to move</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Status & Controls Strip -->
+    <footer class="control-strip">
+      <div class="strip-left">
+        <span id="status-dot" class="status-dot" aria-hidden="true"></span>
+        <span id="status-text" class="status-text">STANDBY</span>
+      </div>
+
+      <div class="strip-center">
+        <span><kbd>WASD</kbd> / <kbd>ARROWS</kbd> MOVE</span>
+        <span class="strip-dot" aria-hidden="true">·</span>
+        <span><kbd>ESC</kbd> MENU</span>
+      </div>
+
+      <div class="strip-right">
+        <span id="coord-readout" class="coord-readout">SECTOR --</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Ordered classic scripts so index.html works seamlessly via file:// and HTTP servers -->
+  <script src="js/config.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/grid.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/hud.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
