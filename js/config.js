@@ -89,37 +89,49 @@
       },
       {
         level: 2,
-        name: "SECTOR 02 — CROSSROADS",
-        spawn: { col: 5, row: 4 },
-        timeLimit: 48,
+        name: "SECTOR 02 — SWITCHYARD",
+        spawn: { col: 5, row: 3 },
+        timeLimit: 52, // Tighter tactical run for 5 timed bombs & 2 blast gates
+        // Brand-new arena with 19 solid walls sealing West and East Safe Zone bays.
         walls: [
-          [2, 1], [3, 1],
-          [8, 1], [9, 1],
-          [2, 2], [9, 2],
-          [5, 2], [6, 2],
-          [1, 4], [10, 4],
-          [3, 5], [4, 5],
-          [7, 5], [8, 5],
-          [2, 6], [9, 6],
+          [5, 0], [6, 0],
+          [1, 1], [10, 1],
+          [0, 2], [1, 2], [2, 2], [10, 2],
+          [9, 3], [10, 3], [11, 3],
+          [0, 4], [1, 4], [2, 4],
+          [3, 5], [9, 5], [10, 5], [11, 5],
+          [3, 6],
         ],
+        // Three designated safe zones (West bay, East bay, South chamber).
         safeZones: [
-          [1, 3],
-          [7, 1],
-          [10, 7],
+          [0, 3],
+          [11, 4],
+          [5, 7],
         ],
+        // Destructible supply crates adding obstacles and bonus points.
         crates: [
-          [1, 0],
-          [4, 1],
-          [8, 3],
-          [5, 6],
-          [6, 6],
-          [11, 6],
+          [3, 1],
+          [8, 1],
+          [1, 6],
+          [8, 6],
         ],
+        // Environmental switches that unlock linked blast gates (step on or push a bomb over).
+        switches: [
+          { id: "sw-west", col: 4, row: 2, targetGate: "gate-west", color: "#38bdf8", label: "A" },
+          { id: "sw-east", col: 7, row: 4, targetGate: "gate-east", color: "#f59e0b", label: "B" },
+        ],
+        // Blast gates blocking safe-zone bays until their matching switch is activated.
+        gates: [
+          { id: "gate-west", col: 2, row: 3, orientation: "vertical", color: "#38bdf8", label: "A" },
+          { id: "gate-east", col: 9, row: 4, orientation: "vertical", color: "#f59e0b", label: "B" },
+        ],
+        // Five staggered timed bombs requiring switches, pushing, and route planning.
         bombs: [
-          { col: 1, row: 2, timer: 16.0, radius: 2 }, // Push DOWN -> [1, 3]
-          { col: 7, row: 3, timer: 22.0, radius: 2 }, // Push UP 2 -> [7, 1]
-          { col: 4, row: 3, timer: 26.0, radius: 2 }, // Push LEFT 3 -> [1, 3]
-          { col: 10, row: 6, timer: 30.0, radius: 2 }, // Push DOWN -> [10, 7]
+          { col: 3, row: 3, timer: 16.0, radius: 2 }, // Push LEFT through Gate A -> [0, 3]
+          { col: 4, row: 6, timer: 19.0, radius: 2 }, // Push RIGHT + DOWN -> [5, 7]
+          { col: 6, row: 4, timer: 22.0, radius: 2 }, // Push RIGHT over Switch B & Gate B -> [11, 4]
+          { col: 7, row: 3, timer: 25.0, radius: 2 }, // Open center lane -> any safe zone
+          { col: 10, row: 6, timer: 30.0, radius: 2 }, // South-east lane -> [5, 7]
         ],
       },
     ],
@@ -155,6 +167,9 @@
       safeZone: "#38d996",
       safeZoneGlow: "rgba(56, 217, 150, 0.48)",
       safeZoneCore: "rgba(56, 217, 150, 0.16)",
+      gateFrame: "#2e3936",
+      gatePanel: "#3f4d48",
+      gateBar: "#ff8c5a",
       collisionFlash: "#ff7a45",
       coordText: "rgba(176, 192, 185, 0.62)",
       amber: "#f2a93b",

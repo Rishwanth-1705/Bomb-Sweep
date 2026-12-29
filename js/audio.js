@@ -125,6 +125,14 @@
       this._tone({ freq: 210, endFreq: 95, duration: 0.1, type: "triangle", gain: 0.06 });
     }
 
+    playSwitch() {
+      if (!this._ready()) return;
+      // Crisp mechanical relay clack followed by rising gate-unlock chime
+      this._noise({ duration: 0.045, freq: 1400, q: 2.2, gain: 0.06, filterType: "bandpass" });
+      this._tone({ freq: 440, endFreq: 660, duration: 0.11, type: "triangle", gain: 0.08 });
+      this._tone({ freq: 660, endFreq: 880, duration: 0.15, delay: 0.08, type: "sine", gain: 0.08 });
+    }
+
     _tone({ freq, endFreq = null, duration = 0.12, delay = 0, type = "sine", gain = 0.07 }) {
       const t0 = this.ctx.currentTime + delay;
       const osc = this.ctx.createOscillator();
