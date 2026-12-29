@@ -150,8 +150,14 @@
         pushLimit: 28,
         briefing: [
           "Prioritize the shortest countdown first — follow the pulsing NEXT reticle & HUD alert.",
-          "Match each color-coded bomb (W, N, E) to its matching glowing safe zone!",
-          "Use Switch A for the North (N) vault and time pushes past the moving patrol barriers.",
+          "Match each color-coded bomb (W, N, E) to its matching safe zone & use Switch A for N.",
+          "Grab glowing power-ups for +10s TIME, SPEED BOOST, and bomb countdown FREEZE!",
+        ],
+        // Power-ups placed along risk/reward corridors in Level 3.
+        powerUps: [
+          { col: 2, row: 3, type: "time", bonusSeconds: 10, bombBonus: 5 },
+          { col: 6, row: 5, type: "speed", duration: 6.0 },
+          { col: 9, row: 3, type: "freeze", duration: 5.0 },
         ],
         walls: [
           [4, 0], [7, 0],

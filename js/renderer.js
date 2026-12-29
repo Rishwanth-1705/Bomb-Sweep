@@ -37,13 +37,16 @@
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    render({ grid, bombs, player, time, dt }) {
+    render({ grid, bombs, powerUps, player, time, dt }) {
       const ctx = this.ctx;
       this._updateMotes(dt);
 
       if (this.shakeIntensity > 0) {
         this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 26);
       }
+
+      const frozen = Boolean(powerUps && powerUps.isFrozen());
+      const speedBoosted = Boolean(powerUps && powerUps.isSpeedBoosted());
 
       this._drawBackground(ctx, time);
 
@@ -55,14 +58,33 @@
       }
 
       grid.render(ctx, player.col, player.row, time);
-      if (bombs) {
-        bombs.render(ctx, grid, time);
+      if (powerUps) {
+        powerUps.render(ctx, grid, time);
       }
-      player.render(ctx, grid, time);
+      if (bombs) {
+        bombs.render(ctx, grid, time, { frozen });
+      }
+      player.render(ctx, grid, time, speedBoosted);
 
       ctx.restore();
 
       this._drawVignette(ctx);
+
+      // Subtle frosted cryo border tint while bomb countdown freeze is active
+      if (frozen) {
+        const cryo = ctx.createRadialGradient(
+          this.width * 0.5,
+          this.height * 0.5,
+          Math.min(this.width, this.height) * 0.32,
+          this.width * 0.5,
+          this.height * 0.5,
+          Math.max(this.width, this.height) * 0.72
+        );
+        cryo.addColorStop(0, "rgba(125, 211, 252, 0)");
+        cryo.addColorStop(1, "rgba(56, 189, 248, 0.24)");
+        ctx.fillStyle = cryo;
+        ctx.fillRect(0, 0, this.width, this.height);
+      }
 
       // Full-screen hot detonation flash fading out rapidly
       if (this.blastFlash > 0.01) {

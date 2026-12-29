@@ -79,7 +79,7 @@
      * Attempts to move one grid cell in direction (dx, dy).
      * Returns { moved, busy, reason, col, row }.
      */
-    tryMove(dx, dy, dir, grid, isFreshTap = false, bombManager = null) {
+    tryMove(dx, dy, dir, grid, isFreshTap = false, bombManager = null, speedFactor = 1.0) {
       const cfg = BombSweep.Config.PLAYER;
       if (dir) this.facing = dir;
 
@@ -90,6 +90,8 @@
       const targetCol = this.col + dx;
       const targetRow = this.row + dy;
       const check = grid.checkMove(targetCol, targetRow, bombManager);
+      const effectivePushDuration = Math.max(0.06, cfg.pushDuration * speedFactor);
+      const effectiveMoveDuration = Math.max(0.05, cfg.moveDuration * speedFactor);
 
       // Handle bomb collision as a push attempt in the player's facing direction
       if (!check.allowed && check.reason === "bomb" && bombManager) {
@@ -99,7 +101,7 @@
           dx,
           dy,
           grid,
-          cfg.pushDuration,
+          effectivePushDuration,
           isFreshTap
         );
 
@@ -109,7 +111,7 @@
           this.col = targetCol;
           this.row = targetRow;
           this.moveElapsed = 0;
-          this.currentMoveDuration = cfg.pushDuration;
+          this.currentMoveDuration = effectivePushDuration;
           this.isMoving = true;
           this.isPushing = true;
           this.stepSide *= -1;
@@ -172,7 +174,7 @@
       this.col = targetCol;
       this.row = targetRow;
       this.moveElapsed = 0;
-      this.currentMoveDuration = cfg.moveDuration;
+      this.currentMoveDuration = effectiveMoveDuration;
       this.isMoving = true;
       this.isPushing = false;
       this.stepSide *= -1;
@@ -251,7 +253,7 @@
       return stepCompleted;
     }
 
-    render(ctx, grid, time) {
+    render(ctx, grid, time, isSpeedBoosted = false) {
       const { cellSize } = grid.metrics;
       const cfg = BombSweep.Config.PLAYER;
       const colors = BombSweep.Config.COLORS;
@@ -295,7 +297,7 @@
 
       ctx.save();
 
-      // Dynamic ground contact shadow (shrinks slightly at peak of hop)
+      // Ground contact shadow (shrinks slightly at peak of hop)
       const shadowScale = 1 - stepArc * 0.18;
       ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
       ctx.beginPath();
@@ -309,6 +311,21 @@
         Math.PI * 2
       );
       ctx.fill();
+
+      // Electric cyan speed-boost aura while temporary speed power-up is active
+      if (isSpeedBoosted) {
+        const sp = 0.5 + 0.5 * Math.sin(time * 16);
+        ctx.save();
+        ctx.strokeStyle = "#38bdf8";
+        ctx.globalAlpha = 0.45 + sp * 0.4;
+        ctx.lineWidth = 2.2;
+        ctx.shadowColor = "rgba(56, 189, 248, 0.7)";
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(x, y, cellSize * (0.36 + sp * 0.05), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Soft directional sensor cone on floor in front of player
       ctx.save();

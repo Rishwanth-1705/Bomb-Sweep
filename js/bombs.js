@@ -87,6 +87,17 @@
       return this.bombs.some((b) => b.col === col && b.row === row);
     }
 
+    addTimeToAll(seconds) {
+      if (seconds <= 0) return;
+      for (const bomb of this.bombs) {
+        if (bomb.secured || bomb.securing) continue;
+        bomb.remaining += seconds;
+        bomb.duration = Math.max(bomb.duration, bomb.remaining);
+        bomb.lastTickSecond = Math.ceil(bomb.remaining);
+        bomb.chainTriggered = false;
+      }
+    }
+
     getActiveCount() {
       return this.bombs.length;
     }
@@ -495,9 +506,11 @@
       }
     }
 
-    render(ctx, grid, time) {
+    render(ctx, grid, time, { frozen = false } = {}) {
       // 1. Floor danger preview beneath warning bombs
-      this._renderDangerPreviews(ctx, grid, time);
+      if (!frozen) {
+        this._renderDangerPreviews(ctx, grid, time);
+      }
 
       // 2. Armed timer bombs (highlight the most urgent bomb with priority reticle)
       const urgent = this.getMostUrgentBomb();
@@ -505,7 +518,7 @@
         grid.setUrgentZoneId(urgent && urgent.zoneId ? urgent.zoneId : null);
       }
       for (const bomb of this.bombs) {
-        this._renderBomb(ctx, grid, bomb, time, urgent && bomb.id === urgent.id);
+        this._renderBomb(ctx, grid, bomb, time, urgent && bomb.id === urgent.id, frozen);
       }
 
       // 3. Active explosion blast waves
@@ -557,15 +570,15 @@
       ctx.restore();
     }
 
-    _renderBomb(ctx, grid, bomb, time, isUrgent = false) {
+    _renderBomb(ctx, grid, bomb, time, isUrgent = false, isFrozen = false) {
       const cfg = BombSweep.Config.BOMB;
       const colors = BombSweep.Config.COLORS;
       const { cellSize } = grid.metrics;
       const center = grid.cellToWorldCenter(bomb.renderCol, bomb.renderRow);
       const ratio = Math.max(0, Math.min(1, bomb.remaining / bomb.duration));
 
-      const isCritical = bomb.remaining <= cfg.criticalThreshold || bomb.chainTriggered;
-      const isWarning = bomb.remaining <= cfg.warnThreshold;
+      const isCritical = !isFrozen && (bomb.remaining <= cfg.criticalThreshold || bomb.chainTriggered);
+      const isWarning = !isFrozen && bomb.remaining <= cfg.warnThreshold;
 
       // Accelerate blink frequency smoothly as countdown drops
       const blinkFreq = isCritical ? 18 : isWarning ? 9 : 3.2;
@@ -634,8 +647,14 @@
       ctx.arc(x, y, trackR, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Radial countdown progress arc shrinking clockwise
-      const arcColor = isCritical ? colors.bombDanger : isWarning ? colors.amber : colors.olive;
+      // Radial countdown progress arc shrinking clockwise (ice-blue when frozen)
+      const arcColor = isFrozen
+        ? "#7dd3fc"
+        : isCritical
+        ? colors.bombDanger
+        : isWarning
+        ? colors.amber
+        : colors.olive;
       ctx.strokeStyle = arcColor;
       ctx.lineWidth = Math.max(2.5, cellSize * 0.055);
       ctx.lineCap = "round";
@@ -721,8 +740,22 @@
       ctx.textBaseline = "middle";
       ctx.fillStyle = "rgba(10, 12, 14, 0.8)";
       ctx.fillText(displayText, x + 0.5, y + 1);
-      ctx.fillStyle = isCritical && isBlinkOn ? "#ffd2cb" : "#f7f3ea";
+      ctx.fillStyle = isCritical && isBlinkOn ? "#ffd2cb" : isFrozen ? "#e0f7ff" : "#f7f3ea";
       ctx.fillText(displayText, x, y);
+
+      // Subtle frosted cryo halo while bomb countdown freeze is active
+      if (isFrozen) {
+        ctx.save();
+        ctx.strokeStyle = "#7dd3fc";
+        ctx.globalAlpha = 0.65;
+        ctx.lineWidth = 2;
+        ctx.shadowColor = "rgba(125, 211, 252, 0.7)";
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(x, y, cellSize * 0.43, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Priority target reticle & sonar ring around the shortest-countdown bomb
       if (isUrgent && !bomb.securing) {

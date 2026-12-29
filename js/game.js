@@ -14,6 +14,7 @@
       const gridCfg = BombSweep.Config.GRID;
       this.sound = new BombSweep.SoundManager();
       this.grid = new BombSweep.Grid(gridCfg.cols, gridCfg.rows);
+      this.powerUps = new BombSweep.PowerUpManager();
       this.bombs = new BombSweep.BombManager();
       this.player = new BombSweep.Player(
         Math.floor(gridCfg.cols / 2) - 1,
@@ -282,6 +283,7 @@
         levelCfg.movingBarriers || []
       );
       this.bombs.spawnFromLevel(levelCfg.bombs || [], this.grid);
+      this.powerUps.spawnFromLevel(levelCfg.powerUps || [], this.grid);
       this.totalBombs = this.bombs.getActiveCount();
       this.bombsRemaining = this.totalBombs;
 
@@ -315,7 +317,15 @@
         return;
       }
 
-      const result = this.player.tryMove(dx, dy, dir, this.grid, isFreshTap, this.bombs);
+      const result = this.player.tryMove(
+        dx,
+        dy,
+        dir,
+        this.grid,
+        isFreshTap,
+        this.bombs,
+        this.powerUps.getSpeedFactor()
+      );
 
       // Buffer fresh directional taps pressed mid-step for crisp cornering
       if (result.busy && isFreshTap) {
@@ -351,6 +361,21 @@
      */
     _onPlayerStep(col, row) {
       this.grid.markVisited(col, row);
+
+      // Collect power-ups placed on the grid
+      const picked = this.powerUps.collectAt(col, row);
+      if (picked) {
+        this.sound.playPowerUp(picked.type);
+        if (picked.type === "time") {
+          this.timeRemaining += picked.bonusSeconds;
+          this.bombs.addTimeToAll(picked.bombBonus);
+          this.bombs.spawnStatusPopup(col, row, `+${picked.bonusSeconds}s TIME!`, picked.color, `+${picked.bombBonus}s BOMBS`);
+        } else if (picked.type === "speed") {
+          this.bombs.spawnStatusPopup(col, row, `SPEED BOOST!`, picked.color, `${picked.duration.toFixed(0)}s ACTIVE`);
+        } else if (picked.type === "freeze") {
+          this.bombs.spawnStatusPopup(col, row, `TIMERS FROZEN!`, picked.color, `${picked.duration.toFixed(0)}s CRYO`);
+        }
+      }
 
       // Activate environmental switches when stepped on by the player
       const swResult = this.grid.activateSwitchAt(
@@ -404,6 +429,7 @@
         pushLimit: this.pushLimit,
         pushesRemaining: this.pushesRemaining,
         urgentBombInfo,
+        activeEffects: this.powerUps.getActiveEffects(),
         sectorLabel:
           this.state === BombSweep.GameState.PLAYING
             ? this.grid.getSectorLabel(this.player.col, this.player.row)
@@ -469,10 +495,13 @@
             });
           }
         } else {
+          const isFrozen = this.powerUps.isFrozen();
           this.elapsedSeconds += dt;
-          this.timeRemaining = Math.max(0, this.timeRemaining - dt);
-          if (this.timeRemaining <= 0 && !this._hasSecuringBomb()) {
-            this._triggerTimeoutGameOver();
+          if (!isFrozen) {
+            this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+            if (this.timeRemaining <= 0 && !this._hasSecuringBomb()) {
+              this._triggerTimeoutGameOver();
+            }
           }
 
           this.input.update(dt);
@@ -489,19 +518,19 @@
         }
       }
 
+      const isActivePlay =
+        this.state === BombSweep.GameState.PLAYING &&
+        !this.pendingGameOver &&
+        !this.pendingLevelComplete;
+
+      this.powerUps.update(dt, { tickEffects: isActivePlay });
       this.grid.update(dt, {
-        animateBarriers:
-          this.state === BombSweep.GameState.PLAYING &&
-          !this.pendingGameOver &&
-          !this.pendingLevelComplete,
+        animateBarriers: isActivePlay,
         playerPos: this.player.getGridPosition(),
         bombManager: this.bombs,
       });
       this.bombs.update(dt, this.grid, {
-        tickTimers:
-          this.state === BombSweep.GameState.PLAYING &&
-          !this.pendingGameOver &&
-          !this.pendingLevelComplete,
+        tickTimers: isActivePlay && !this.powerUps.isFrozen(),
         playerPos: this.player.getGridPosition(),
         callbacks: {
           onBombTick: (isCritical) => {
@@ -548,6 +577,7 @@
       this.renderer.render({
         grid: this.grid,
         bombs: this.bombs,
+        powerUps: this.powerUps,
         player: this.player,
         time: this._totalTime,
         dt,

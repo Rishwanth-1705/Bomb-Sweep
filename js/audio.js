@@ -133,6 +133,25 @@
       this._tone({ freq: 660, endFreq: 880, duration: 0.15, delay: 0.08, type: "sine", gain: 0.08 });
     }
 
+    playPowerUp(type = "time") {
+      if (!this._ready()) return;
+      if (type === "speed") {
+        // Energetic ascending cyan sweep
+        this._tone({ freq: 360, endFreq: 980, duration: 0.22, type: "sawtooth", gain: 0.06 });
+        this._tone({ freq: 540, endFreq: 1320, duration: 0.2, delay: 0.06, type: "triangle", gain: 0.07 });
+      } else if (type === "freeze") {
+        // Shimmering crystalline cryo chord
+        [880, 1174.66, 1567.98].forEach((freq, i) => {
+          this._tone({ freq, endFreq: freq * 1.02, duration: 0.28, delay: i * 0.045, type: "sine", gain: 0.065 });
+        });
+      } else {
+        // Bright emerald extra-time chime
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+          this._tone({ freq, duration: 0.18, delay: i * 0.04, type: "triangle", gain: 0.075 });
+        });
+      }
+    }
+
     _tone({ freq, endFreq = null, duration = 0.12, delay = 0, type = "sine", gain = 0.07 }) {
       const t0 = this.ctx.currentTime + delay;
       const osc = this.ctx.createOscillator();

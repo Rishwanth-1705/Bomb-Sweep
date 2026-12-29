@@ -57,6 +57,9 @@
       this.pushesEl = document.getElementById("hud-pushes");
       this.pushesBarEl = document.getElementById("pushes-bar");
       this.priorityEl = document.getElementById("hud-priority");
+      this.powerupBadgesEl = document.getElementById("powerup-badges");
+      this.buffSpeedEl = document.getElementById("buff-speed");
+      this.buffFreezeEl = document.getElementById("buff-freeze");
 
       this._lastFormattedTime = "";
       this._lastScore = null;
@@ -299,6 +302,7 @@
       pushLimit = null,
       pushesRemaining = null,
       urgentBombInfo = null,
+      activeEffects = null,
     }) {
       if (score !== this._lastScore && this.scoreEl) {
         const increased = this._lastScore !== null && score > this._lastScore;
@@ -313,8 +317,10 @@
         this.timerEl.textContent = formattedTime;
       }
       if (this.timerEl) {
-        const isCritical = timeRemaining > 0 && timeRemaining <= 6;
-        const isWarning = timeRemaining > 6 && timeRemaining <= 12;
+        const isFrozen = Boolean(activeEffects && activeEffects.freezeRemaining > 0);
+        const isCritical = !isFrozen && timeRemaining > 0 && timeRemaining <= 6;
+        const isWarning = !isFrozen && timeRemaining > 6 && timeRemaining <= 12;
+        this.timerEl.classList.toggle("is-frozen", isFrozen);
         this.timerEl.classList.toggle("is-critical", isCritical);
         this.timerEl.classList.toggle("is-warning", isWarning);
       }
@@ -365,6 +371,24 @@
         } else {
           this.priorityEl.textContent = "--";
           this.priorityEl.classList.remove("is-critical", "is-warning");
+        }
+      }
+
+      if (this.powerupBadgesEl && activeEffects) {
+        const hasSpeed = activeEffects.speedRemaining > 0;
+        const hasFreeze = activeEffects.freezeRemaining > 0;
+        this.powerupBadgesEl.hidden = !hasSpeed && !hasFreeze;
+        if (this.buffSpeedEl) {
+          this.buffSpeedEl.hidden = !hasSpeed;
+          if (hasSpeed) {
+            this.buffSpeedEl.textContent = `⚡ SPEED ${activeEffects.speedRemaining.toFixed(1)}s`;
+          }
+        }
+        if (this.buffFreezeEl) {
+          this.buffFreezeEl.hidden = !hasFreeze;
+          if (hasFreeze) {
+            this.buffFreezeEl.textContent = `❄ FREEZE ${activeEffects.freezeRemaining.toFixed(1)}s`;
+          }
         }
       }
     }
