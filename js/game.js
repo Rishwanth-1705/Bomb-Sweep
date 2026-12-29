@@ -25,6 +25,7 @@
       this.input = new BombSweep.InputManager({
         onMove: (dx, dy, dir, isFreshTap) => this._handleMove(dx, dy, dir, isFreshTap),
         onStart: () => this.startGame(),
+        onRestart: () => this.restartGame(),
         onMenu: () => this.returnToMenu(),
       });
 
@@ -34,6 +35,10 @@
       this.level = 1;
       this.bombsRemaining = 0;
       this.bombsSecured = 0;
+      this.totalBombs = 0;
+      this.pendingGameOver = false;
+      this.gameOverTimer = 0;
+      this.detonationSector = "";
 
       this._rafId = null;
       this._lastTimestamp = 0;
@@ -44,6 +49,7 @@
     init() {
       this.hud.bindActions({
         onStart: () => this.startGame(),
+        onRestart: () => this.restartGame(),
         onMenu: () => this.returnToMenu(),
         onToggleSound: () => {
           const muted = this.sound.toggleMute();
@@ -68,6 +74,18 @@
       this.sound.unlock();
       this._resetRunState();
       this.state = BombSweep.GameState.PLAYING;
+      this.input.setMode(this.state);
+      this.input.setMovementEnabled(true);
+      this.hud.setScreen(this.state);
+      this._syncHud();
+      this.sound.playStart();
+    }
+
+    restartGame() {
+      this.sound.unlock();
+      this._resetRunState();
+      this.state = BombSweep.GameState.PLAYING;
+      this.input.setMode(this.state);
       this.input.setMovementEnabled(true);
       this.hud.setScreen(this.state);
       this._syncHud();
@@ -78,10 +96,21 @@
       if (this.state === BombSweep.GameState.MENU) return;
 
       this.state = BombSweep.GameState.MENU;
+      this.input.setMode(this.state);
       this.input.setMovementEnabled(false);
       this._resetRunState();
       this.hud.setScreen(this.state);
       this._syncHud();
+    }
+
+    _triggerDetonationGameOver(bomb) {
+      if (this.state !== BombSweep.GameState.PLAYING || this.pendingGameOver) return;
+
+      this.pendingGameOver = true;
+      this.gameOverTimer = BombSweep.Config.BOMB.gameOverDelay;
+      this.detonationSector = this.grid.getSectorLabel(bomb.col, bomb.row);
+      this.input.setMovementEnabled(false);
+      this.hud.setStatus("DETONATION", "danger");
     }
 
     _resetRunState() {
@@ -95,6 +124,9 @@
       this.elapsedSeconds = 0;
       this.level = levelCfg.level;
       this.bombsSecured = 0;
+      this.pendingGameOver = false;
+      this.gameOverTimer = 0;
+      this.detonationSector = "";
 
       this.grid.resetTiles(
         levelCfg.walls || [],
@@ -102,7 +134,8 @@
         levelCfg.safeZones || []
       );
       this.bombs.spawnFromLevel(levelCfg.bombs || [], this.grid);
-      this.bombsRemaining = this.bombs.getActiveCount();
+      this.totalBombs = this.bombs.getActiveCount();
+      this.bombsRemaining = this.totalBombs;
 
       this.player.reset(spawn.col, spawn.row);
       this.grid.markVisited(spawn.col, spawn.row);
@@ -179,23 +212,39 @@
       this._totalTime += dt;
 
       if (this.state === BombSweep.GameState.PLAYING) {
-        this.elapsedSeconds += dt;
-        this.input.update(dt);
-
-        // Chain the next move immediately once the player finishes a step
-        if (!this.player.isMoving) {
-          const nextMove = this.input.consumeBufferedMove() || this.input.getActiveDirection();
-          if (nextMove) {
-            this._handleMove(nextMove.dx, nextMove.dy, nextMove.dir, false);
+        if (this.pendingGameOver) {
+          this.gameOverTimer -= dt;
+          if (this.gameOverTimer <= 0) {
+            this.pendingGameOver = false;
+            this.state = BombSweep.GameState.GAME_OVER;
+            this.input.setMode(this.state);
+            this.hud.showGameOver({
+              score: this.score,
+              bombsSecured: this.bombsSecured,
+              totalBombs: this.totalBombs,
+              elapsedSeconds: this.elapsedSeconds,
+              sectorLabel: this.detonationSector,
+            });
           }
-        }
+        } else {
+          this.elapsedSeconds += dt;
+          this.input.update(dt);
 
-        this._syncHud();
+          // Chain the next move immediately once the player finishes a step
+          if (!this.player.isMoving) {
+            const nextMove = this.input.consumeBufferedMove() || this.input.getActiveDirection();
+            if (nextMove) {
+              this._handleMove(nextMove.dx, nextMove.dy, nextMove.dir, false);
+            }
+          }
+
+          this._syncHud();
+        }
       }
 
       this.grid.update(dt);
       this.bombs.update(dt, this.grid, {
-        tickTimers: this.state === BombSweep.GameState.PLAYING,
+        tickTimers: this.state === BombSweep.GameState.PLAYING && !this.pendingGameOver,
         playerPos: this.player.getGridPosition(),
         callbacks: {
           onBombTick: (isCritical) => {
@@ -206,8 +255,9 @@
             this.score += points;
             this.bombsRemaining = this.bombs.getActiveCount();
             this.sound.playSecured(isClutch);
-            if (this.bombsRemaining === 0) {
+            if (this.bombsRemaining === 0 && !this.pendingGameOver) {
               this.sound.playAllSecured();
+              this.hud.setStatus("ALL SECURED", "active");
             }
             this._syncHud();
           },
@@ -221,10 +271,14 @@
           onScreenShake: (strength) => {
             this.renderer.addScreenShake(strength);
           },
-          onBombDetonated: () => {
+          onBlastFlash: (intensity) => {
+            this.renderer.addBlastFlash(intensity);
+          },
+          onBombDetonated: (bomb) => {
             this.bombsRemaining = this.bombs.getActiveCount();
             this.sound.playExplosion();
             this._syncHud();
+            this._triggerDetonationGameOver(bomb);
           },
         },
       });

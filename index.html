@@ -99,7 +99,44 @@
               <span class="key-group">
                 <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>
               </span>
-              <span class="key-desc">to move</span>
+              <span class="key-desc">to move &amp; push</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div id="gameover-overlay" class="title-overlay is-hidden" role="dialog" aria-labelledby="gameover-title">
+          <div class="title-card title-card--danger">
+            <div class="hazard-bar hazard-bar--danger" aria-hidden="true"></div>
+            <p class="title-kicker title-kicker--danger">DETONATION DETECTED</p>
+            <h2 id="gameover-title" class="game-title">GAME OVER</h2>
+            <p id="gameover-reason" class="title-subtitle">
+              A bomb detonated outside a designated safe zone.
+            </p>
+
+            <div class="gameover-stats" aria-label="Run summary">
+              <div class="go-stat">
+                <span class="go-label">SCORE</span>
+                <span id="go-score" class="go-value">000000</span>
+              </div>
+              <div class="go-stat">
+                <span class="go-label">SECURED</span>
+                <span id="go-secured" class="go-value go-value--safe">0/6</span>
+              </div>
+              <div class="go-stat">
+                <span class="go-label">TIME</span>
+                <span id="go-time" class="go-value">00:00</span>
+              </div>
+            </div>
+
+            <div class="gameover-actions">
+              <button id="restart-btn" class="start-btn start-btn--danger" type="button">
+                <span class="start-btn-icon" aria-hidden="true">↻</span>
+                <span>RESTART</span>
+              </button>
+              <button id="go-menu-btn" class="secondary-btn" type="button">
+                TITLE MENU
+              </button>
             </div>
           </div>
         </div>
@@ -115,6 +152,8 @@
 
       <div class="strip-center">
         <span><kbd>WASD</kbd> / <kbd>ARROWS</kbd> MOVE</span>
+        <span class="strip-dot" aria-hidden="true">·</span>
+        <span><kbd>R</kbd> RESTART</span>
         <span class="strip-dot" aria-hidden="true">·</span>
         <span><kbd>ESC</kbd> MENU</span>
       </div>

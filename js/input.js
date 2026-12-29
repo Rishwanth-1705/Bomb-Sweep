@@ -10,12 +10,14 @@
     constructor(options = {}) {
       this.onMove = options.onMove || (() => {});
       this.onStart = options.onStart || (() => {});
+      this.onRestart = options.onRestart || (() => {});
       this.onMenu = options.onMenu || (() => {});
 
       this.heldStack = []; // Most recently pressed movement key sits at the end
       this.bufferedMove = null;
       this.bufferAge = 0;
       this.enabled = false;
+      this.mode = BombSweep.GameState.MENU;
 
       this._handleKeyDown = this._handleKeyDown.bind(this);
       this._handleKeyUp = this._handleKeyUp.bind(this);
@@ -39,6 +41,10 @@
       if (!this.enabled) {
         this.clearHeldKeys();
       }
+    }
+
+    setMode(mode) {
+      this.mode = mode;
     }
 
     clearHeldKeys() {
@@ -102,9 +108,18 @@
         return;
       }
 
+      if (code === "KeyR" && !event.repeat && this.mode !== BombSweep.GameState.MENU) {
+        this.onRestart();
+        return;
+      }
+
       if (!this.enabled) {
         if ((code === "Enter" || code === "Space") && !event.repeat) {
-          this.onStart();
+          if (this.mode === BombSweep.GameState.GAME_OVER) {
+            this.onRestart();
+          } else if (this.mode === BombSweep.GameState.MENU) {
+            this.onStart();
+          }
         }
         return;
       }

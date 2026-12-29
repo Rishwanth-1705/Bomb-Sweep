@@ -20,6 +20,7 @@
       this.explosions = [];
       this.particles = [];
       this.popups = [];
+      this.securedIds = new Set();
       this._nextId = 1;
     }
 
@@ -28,7 +29,12 @@
       this.explosions = [];
       this.particles = [];
       this.popups = [];
+      this.securedIds.clear();
       this._nextId = 1;
+    }
+
+    isBombSecured(bombId) {
+      return this.securedIds.has(bombId);
     }
 
     spawnFromLevel(bombConfigs = [], grid) {
@@ -63,6 +69,7 @@
           blastRadius: item.radius ?? cfg.defaultRadius,
           chainTriggered: false,
           securing: false, // True while sliding onto a safe zone (countdown frozen for clutch saves)
+          secured: false,  // Permanently true once disarmed on a safe zone (never explodes)
           pulsePhase: Math.random() * Math.PI * 2,
           movable: true,
         });
@@ -317,8 +324,13 @@
     }
 
     _secureBomb(bomb, index, grid, callbacks) {
+      if (bomb.secured || this.securedIds.has(bomb.id)) return;
       const cfg = BombSweep.Config.BOMB;
       const scoreCfg = BombSweep.Config.SCORE;
+
+      bomb.secured = true;
+      bomb.securing = true;
+      this.securedIds.add(bomb.id);
       this.bombs.splice(index, 1);
 
       const isClutch = bomb.remaining <= cfg.criticalThreshold;
@@ -339,6 +351,17 @@
     }
 
     _detonate(bomb, index, grid, playerPos, callbacks) {
+      // Absolute safety guarantee: a bomb being secured or resting on a safe zone NEVER explodes.
+      if (
+        bomb.secured ||
+        bomb.securing ||
+        this.securedIds.has(bomb.id) ||
+        grid.isSafeZone(bomb.col, bomb.row)
+      ) {
+        this._secureBomb(bomb, index, grid, callbacks);
+        return;
+      }
+
       const cfg = BombSweep.Config.BOMB;
       this.bombs.splice(index, 1);
 
@@ -377,10 +400,17 @@
         }
       }
 
-      // Environment interaction 4: chain-trigger other bombs inside blast cells
+      // Environment interaction 4: chain-trigger other unsecured bombs inside blast cells
       for (const cell of cells) {
         const other = this.getBombAt(cell.col, cell.row);
-        if (other && other.remaining > cfg.chainTriggerDelay) {
+        if (
+          other &&
+          !other.securing &&
+          !other.secured &&
+          !this.securedIds.has(other.id) &&
+          !grid.isSafeZone(other.col, other.row) &&
+          other.remaining > cfg.chainTriggerDelay
+        ) {
           other.remaining = cfg.chainTriggerDelay;
           other.chainTriggered = true;
         }
@@ -389,7 +419,7 @@
       // Spawn blast smoke and fiery ember particles
       this._spawnExplosionParticles(cells, bomb.col, bomb.row);
 
-      // Notify if player is standing inside any blast cell (visual hit flash only for now)
+      // Notify if player is standing inside any blast cell
       if (playerPos && cells.some((c) => c.col === playerPos.col && c.row === playerPos.row)) {
         if (callbacks.onPlayerBlastHit) {
           callbacks.onPlayerBlastHit(playerPos.col, playerPos.row);
@@ -397,7 +427,11 @@
       }
 
       if (callbacks.onScreenShake) {
-        callbacks.onScreenShake(cratesBroken > 0 ? 7.5 : 5.5);
+        callbacks.onScreenShake(cratesBroken > 0 ? 11.5 : 9.5);
+      }
+
+      if (callbacks.onBlastFlash) {
+        callbacks.onBlastFlash(0.68);
       }
 
       if (callbacks.onBombDetonated) {
@@ -635,13 +669,37 @@
 
       ctx.save();
 
-      // Expanding shockwave ring from detonation origin
+      // Double expanding shockwave rings from detonation origin
       const origin = grid.cellToWorldCenter(exp.originCol, exp.originRow);
-      ctx.strokeStyle = `rgba(255, 224, 150, ${(fade * 0.7).toFixed(3)})`;
-      ctx.lineWidth = Math.max(1.5, (1 - t) * 6);
+      ctx.strokeStyle = `rgba(255, 224, 150, ${(fade * 0.85).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1.5, (1 - t) * 7.5);
       ctx.beginPath();
-      ctx.arc(origin.x, origin.y, cellSize * (0.28 + easeOut * 1.45), 0, Math.PI * 2);
+      ctx.arc(origin.x, origin.y, cellSize * (0.28 + easeOut * 1.9), 0, Math.PI * 2);
       ctx.stroke();
+
+      ctx.strokeStyle = `rgba(255, 118, 66, ${(fade * 0.55).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1, (1 - t) * 4);
+      ctx.beginPath();
+      ctx.arc(origin.x, origin.y, cellSize * (0.18 + easeOut * 2.5), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Dramatic radial blast rays at detonation peak
+      if (t < 0.55) {
+        const rayAlpha = (1 - t / 0.55) * 0.72;
+        ctx.strokeStyle = `rgba(255, 232, 165, ${rayAlpha.toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.5, (1 - t) * 3.5);
+        ctx.lineCap = "round";
+        const rayCount = 8;
+        for (let i = 0; i < rayCount; i++) {
+          const ang = (Math.PI * 2 * i) / rayCount + 0.35;
+          const r0 = cellSize * (0.2 + easeOut * 0.35);
+          const r1 = cellSize * (0.75 + easeOut * 1.15);
+          ctx.beginPath();
+          ctx.moveTo(origin.x + Math.cos(ang) * r0, origin.y + Math.sin(ang) * r0);
+          ctx.lineTo(origin.x + Math.cos(ang) * r1, origin.y + Math.sin(ang) * r1);
+          ctx.stroke();
+        }
+      }
 
       // Flame cells along each blast arm
       for (const cell of exp.cells) {

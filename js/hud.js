@@ -15,7 +15,14 @@
       this.soundBtn = document.getElementById("sound-btn");
       this.menuBtn = document.getElementById("menu-btn");
       this.startBtn = document.getElementById("start-btn");
+      this.restartBtn = document.getElementById("restart-btn");
+      this.goMenuBtn = document.getElementById("go-menu-btn");
       this.titleOverlay = document.getElementById("title-overlay");
+      this.gameOverOverlay = document.getElementById("gameover-overlay");
+      this.gameOverReasonEl = document.getElementById("gameover-reason");
+      this.goScoreEl = document.getElementById("go-score");
+      this.goSecuredEl = document.getElementById("go-secured");
+      this.goTimeEl = document.getElementById("go-time");
       this.statusDot = document.getElementById("status-dot");
       this.statusText = document.getElementById("status-text");
       this.coordEl = document.getElementById("coord-readout");
@@ -28,9 +35,15 @@
       this._lastCoord = "";
     }
 
-    bindActions({ onStart, onMenu, onToggleSound }) {
+    bindActions({ onStart, onRestart, onMenu, onToggleSound }) {
       if (this.startBtn) {
         this.startBtn.addEventListener("click", onStart);
+      }
+      if (this.restartBtn && onRestart) {
+        this.restartBtn.addEventListener("click", onRestart);
+      }
+      if (this.goMenuBtn) {
+        this.goMenuBtn.addEventListener("click", onMenu);
       }
       if (this.menuBtn) {
         this.menuBtn.addEventListener("click", onMenu);
@@ -49,19 +62,50 @@
 
     setScreen(gameState) {
       const isPlaying = gameState === BombSweep.GameState.PLAYING;
+      const isGameOver = gameState === BombSweep.GameState.GAME_OVER;
 
       if (this.titleOverlay) {
-        this.titleOverlay.classList.toggle("is-hidden", isPlaying);
+        this.titleOverlay.classList.toggle("is-hidden", isPlaying || isGameOver);
+      }
+      if (this.gameOverOverlay) {
+        this.gameOverOverlay.classList.toggle("is-hidden", !isGameOver);
       }
       if (this.menuBtn) {
-        this.menuBtn.hidden = !isPlaying;
+        this.menuBtn.hidden = !isPlaying && !isGameOver;
       }
       if (this.statusDot) {
         this.statusDot.classList.toggle("is-active", isPlaying);
+        this.statusDot.classList.toggle("is-danger", isGameOver);
       }
       if (this.statusText) {
-        this.statusText.textContent = isPlaying ? "ACTIVE" : "STANDBY";
+        this.statusText.textContent = isGameOver ? "DETONATION" : isPlaying ? "ACTIVE" : "STANDBY";
       }
+    }
+
+    setStatus(label, variant = "normal") {
+      if (this.statusText) this.statusText.textContent = label;
+      if (this.statusDot) {
+        this.statusDot.classList.toggle("is-active", variant === "active");
+        this.statusDot.classList.toggle("is-danger", variant === "danger");
+      }
+    }
+
+    showGameOver({ score, bombsSecured, totalBombs, elapsedSeconds, sectorLabel }) {
+      if (this.gameOverReasonEl) {
+        this.gameOverReasonEl.textContent = sectorLabel
+          ? `Bomb detonated in Sector ${sectorLabel} outside a safe zone.`
+          : "A bomb detonated outside a designated safe zone.";
+      }
+      if (this.goScoreEl) {
+        this.goScoreEl.textContent = String(Math.max(0, Math.floor(score))).padStart(6, "0");
+      }
+      if (this.goSecuredEl) {
+        this.goSecuredEl.textContent = `${bombsSecured}/${totalBombs}`;
+      }
+      if (this.goTimeEl) {
+        this.goTimeEl.textContent = this._formatTime(elapsedSeconds);
+      }
+      this.setScreen(BombSweep.GameState.GAME_OVER);
     }
 
     update({ score, elapsedSeconds, level, bombsRemaining, bombsSecured = 0, sectorLabel }) {

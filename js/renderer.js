@@ -15,10 +15,15 @@
 
       this.motes = this._createAmbientMotes(26);
       this.shakeIntensity = 0;
+      this.blastFlash = 0;
     }
 
     addScreenShake(strength) {
-      this.shakeIntensity = Math.min(12, Math.max(this.shakeIntensity, strength));
+      this.shakeIntensity = Math.min(14, Math.max(this.shakeIntensity, strength));
+    }
+
+    addBlastFlash(intensity = 0.65) {
+      this.blastFlash = Math.min(0.85, Math.max(this.blastFlash, intensity));
     }
 
     resize(cssWidth, cssHeight) {
@@ -58,6 +63,23 @@
       ctx.restore();
 
       this._drawVignette(ctx);
+
+      // Full-screen hot detonation flash fading out rapidly
+      if (this.blastFlash > 0.01) {
+        this.blastFlash = Math.max(0, this.blastFlash - dt * 2.1);
+        const flashGrad = ctx.createRadialGradient(
+          this.width * 0.5,
+          this.height * 0.5,
+          0,
+          this.width * 0.5,
+          this.height * 0.5,
+          Math.max(this.width, this.height) * 0.65
+        );
+        flashGrad.addColorStop(0, `rgba(255, 240, 195, ${(this.blastFlash * 0.85).toFixed(3)})`);
+        flashGrad.addColorStop(1, `rgba(232, 85, 42, ${(this.blastFlash * 0.52).toFixed(3)})`);
+        ctx.fillStyle = flashGrad;
+        ctx.fillRect(0, 0, this.width, this.height);
+      }
     }
 
     _drawBackground(ctx, time) {

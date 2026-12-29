@@ -8,6 +8,7 @@
   BombSweep.GameState = Object.freeze({
     MENU: "MENU",
     PLAYING: "PLAYING",
+    GAME_OVER: "GAME_OVER",
   });
 
   BombSweep.Config = Object.freeze({
@@ -36,7 +37,8 @@
       defaultTimer: 6.0,       // Default countdown seconds
       defaultRadius: 2,        // Cardinal blast reach in tiles
       chainTriggerDelay: 0.18, // Delay before a chain-hit bomb detonates
-      explosionDuration: 0.46, // Seconds blast flames stay visible
+      explosionDuration: 0.65, // Seconds blast flames & shockwaves stay visible
+      gameOverDelay: 0.72,     // Dramatic beat after detonation before showing Game Over card
       warnThreshold: 3.0,      // Seconds left when blinking accelerates to amber/orange
       criticalThreshold: 1.5,  // Seconds left when rapid urgent red blink begins
       scorchPerBlast: 0.55,    // Persistent floor scorch opacity added per blast

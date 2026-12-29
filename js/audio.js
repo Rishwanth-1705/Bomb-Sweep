@@ -112,8 +112,11 @@
 
     playExplosion() {
       if (!this._ready()) return;
-      this._noise({ duration: 0.42, freq: 340, q: 0.7, gain: 0.22, filterType: "lowpass" });
-      this._tone({ freq: 115, endFreq: 32, duration: 0.36, type: "sawtooth", gain: 0.12 });
+      // Heavy sub-bass detonation thump + filtered blast roar + secondary crackle tail
+      this._noise({ duration: 0.55, freq: 380, q: 0.6, gain: 0.28, filterType: "lowpass" });
+      this._noise({ duration: 0.28, freq: 1100, q: 0.9, gain: 0.14, filterType: "bandpass" });
+      this._tone({ freq: 130, endFreq: 28, duration: 0.46, type: "sawtooth", gain: 0.16 });
+      this._tone({ freq: 64, endFreq: 22, duration: 0.52, type: "sine", gain: 0.22 });
     }
 
     playCrateBreak() {
