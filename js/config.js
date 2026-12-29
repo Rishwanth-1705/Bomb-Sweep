@@ -303,6 +303,102 @@
           { col: 5, row: 2, timer: 40.0, radius: 2, zoneId: "N", color: "#a78bfa", label: "N" }, // #7 Thread to N vault
         ],
       },
+      {
+        level: 5,
+        name: "SECTOR 05 — APEX PROTOCOL",
+        spawn: { col: 5, row: 4 },
+        timeLimit: 78,  // Fast-paced grand finale clock for 8 bombs
+        moveLimit: 186, // Challenging yet fair (verified live full-clear used 166 moves)
+        pushLimit: 32,  // Challenging 8-bomb push budget (verified live used 22 pushes)
+        briefing: [
+          "FINAL PROTOCOL: 8 bombs, 4 moving barriers, dual locked vaults & 4 corner safe zones.",
+          "Switch A opens the NE vault (N); Switch B opens the SW vault (S). Match every color!",
+          "4 power-ups (2x TIME, SPEED, FREEZE) are on the field — stay sharp and prioritize fast!",
+        ],
+        walls: [
+          // Locked NE vault sealing [10, 0] N
+          [9, 0], [11, 0],
+          [9, 1], [11, 1],
+          // Locked SW vault sealing [1, 7] S
+          [0, 6], [2, 6],
+          [0, 7], [2, 7],
+          // Symmetric fortress baffles
+          [1, 1], [10, 6],
+          [4, 3], [7, 4],
+          [4, 4], [7, 3],
+          [2, 3], [9, 4],
+        ],
+        safeZones: [
+          { col: 10, row: 0, zoneId: "N", color: "#a78bfa", label: "N" }, // Locked NE vault
+          { col: 1, row: 7, zoneId: "S", color: "#34d399", label: "S" },  // Locked SW vault
+          { col: 0, row: 0, zoneId: "W", color: "#38bdf8", label: "W" },  // Extreme NW corner
+          { col: 11, row: 7, zoneId: "E", color: "#f59e0b", label: "E" }, // Extreme SE corner
+        ],
+        crates: [
+          [3, 0], [8, 7],
+          [0, 4], [11, 3],
+        ],
+        switches: [
+          { id: "sw-apex-n", col: 6, row: 2, targetGate: "gate-apex-n", color: "#a78bfa", label: "A" },
+          { id: "sw-apex-s", col: 5, row: 5, targetGate: "gate-apex-s", color: "#34d399", label: "B" },
+        ],
+        gates: [
+          { id: "gate-apex-n", col: 10, row: 1, orientation: "vertical", color: "#a78bfa", label: "A" },
+          { id: "gate-apex-s", col: 1, row: 6, orientation: "vertical", color: "#34d399", label: "B" },
+        ],
+        // Four oscillating moving barriers framing the entire arena.
+        movingBarriers: [
+          {
+            id: "mb-n",
+            startCol: 4, startRow: 1,
+            endCol: 6, endRow: 1,
+            moveDuration: 0.36,
+            pauseDuration: 0.5,
+            color: "#ff6b57",
+          },
+          {
+            id: "mb-s",
+            startCol: 5, startRow: 6,
+            endCol: 7, endRow: 6,
+            moveDuration: 0.36,
+            pauseDuration: 0.5,
+            color: "#ff6b57",
+          },
+          {
+            id: "mb-w",
+            startCol: 3, startRow: 2,
+            endCol: 3, endRow: 4,
+            moveDuration: 0.4,
+            pauseDuration: 0.55,
+            color: "#ff8c5a",
+          },
+          {
+            id: "mb-e",
+            startCol: 8, startRow: 3,
+            endCol: 8, endRow: 5,
+            moveDuration: 0.4,
+            pauseDuration: 0.55,
+            color: "#ff8c5a",
+          },
+        ],
+        powerUps: [
+          { col: 6, row: 4, type: "speed", duration: 7.0 },
+          { col: 2, row: 1, type: "time", bonusSeconds: 10, bombBonus: 5 },
+          { col: 9, row: 6, type: "freeze", duration: 6.0 },
+          { col: 5, row: 2, type: "time", bonusSeconds: 8, bombBonus: 4 },
+        ],
+        // Eight bombs: 2 per color (N, S, W, E) with faster staggered countdowns!
+        bombs: [
+          { col: 1, row: 0, timer: 16.0, radius: 2, zoneId: "W", color: "#38bdf8", label: "W" },  // #1 URGENT NW
+          { col: 10, row: 7, timer: 20.0, radius: 2, zoneId: "E", color: "#f59e0b", label: "E" }, // #2 SE corner
+          { col: 10, row: 2, timer: 25.0, radius: 2, zoneId: "N", color: "#a78bfa", label: "N" }, // #3 NE vault
+          { col: 1, row: 5, timer: 29.0, radius: 2, zoneId: "S", color: "#34d399", label: "S" },  // #4 SW vault
+          { col: 2, row: 2, timer: 34.0, radius: 2, zoneId: "W", color: "#38bdf8", label: "W" },  // #5 NW turn
+          { col: 9, row: 5, timer: 38.0, radius: 2, zoneId: "E", color: "#f59e0b", label: "E" },  // #6 SE turn
+          { col: 8, row: 2, timer: 42.0, radius: 2, zoneId: "N", color: "#a78bfa", label: "N" },  // #7 NE vault
+          { col: 3, row: 5, timer: 46.0, radius: 2, zoneId: "S", color: "#34d399", label: "S" },  // #8 SW vault
+        ],
+      },
     ],
 
     COLORS: {
