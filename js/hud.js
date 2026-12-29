@@ -17,8 +17,19 @@
       this.startBtn = document.getElementById("start-btn");
       this.restartBtn = document.getElementById("restart-btn");
       this.goMenuBtn = document.getElementById("go-menu-btn");
+      this.playAgainBtn = document.getElementById("play-again-btn");
+      this.lcMenuBtn = document.getElementById("lc-menu-btn");
       this.titleOverlay = document.getElementById("title-overlay");
       this.gameOverOverlay = document.getElementById("gameover-overlay");
+      this.completeOverlay = document.getElementById("complete-overlay");
+      this.completeKickerEl = document.getElementById("complete-kicker");
+      this.completeSubtitleEl = document.getElementById("complete-subtitle");
+      this.lcSecuredEl = document.getElementById("lc-secured");
+      this.lcBaseEl = document.getElementById("lc-base");
+      this.lcSpeedEl = document.getElementById("lc-speed");
+      this.lcClearEl = document.getElementById("lc-clear");
+      this.lcTimeEl = document.getElementById("lc-time");
+      this.lcTotalEl = document.getElementById("lc-total");
       this.gameOverReasonEl = document.getElementById("gameover-reason");
       this.goScoreEl = document.getElementById("go-score");
       this.goSecuredEl = document.getElementById("go-secured");
@@ -45,6 +56,12 @@
       if (this.goMenuBtn) {
         this.goMenuBtn.addEventListener("click", onMenu);
       }
+      if (this.playAgainBtn && onRestart) {
+        this.playAgainBtn.addEventListener("click", onRestart);
+      }
+      if (this.lcMenuBtn) {
+        this.lcMenuBtn.addEventListener("click", onMenu);
+      }
       if (this.menuBtn) {
         this.menuBtn.addEventListener("click", onMenu);
       }
@@ -63,23 +80,73 @@
     setScreen(gameState) {
       const isPlaying = gameState === BombSweep.GameState.PLAYING;
       const isGameOver = gameState === BombSweep.GameState.GAME_OVER;
+      const isComplete = gameState === BombSweep.GameState.LEVEL_COMPLETE;
 
       if (this.titleOverlay) {
-        this.titleOverlay.classList.toggle("is-hidden", isPlaying || isGameOver);
+        this.titleOverlay.classList.toggle("is-hidden", isPlaying || isGameOver || isComplete);
       }
       if (this.gameOverOverlay) {
         this.gameOverOverlay.classList.toggle("is-hidden", !isGameOver);
       }
+      if (this.completeOverlay) {
+        this.completeOverlay.classList.toggle("is-hidden", !isComplete);
+      }
       if (this.menuBtn) {
-        this.menuBtn.hidden = !isPlaying && !isGameOver;
+        this.menuBtn.hidden = !isPlaying && !isGameOver && !isComplete;
       }
       if (this.statusDot) {
-        this.statusDot.classList.toggle("is-active", isPlaying);
+        this.statusDot.classList.toggle("is-active", isPlaying || isComplete);
         this.statusDot.classList.toggle("is-danger", isGameOver);
       }
       if (this.statusText) {
-        this.statusText.textContent = isGameOver ? "DETONATION" : isPlaying ? "ACTIVE" : "STANDBY";
+        this.statusText.textContent = isComplete
+          ? "CLEARED"
+          : isGameOver
+          ? "DETONATION"
+          : isPlaying
+          ? "ACTIVE"
+          : "STANDBY";
       }
+    }
+
+    showLevelComplete({
+      levelName,
+      bombsSecured,
+      totalBombs,
+      basePoints,
+      speedBonus,
+      clearBonus,
+      totalScore,
+      elapsedSeconds,
+    }) {
+      if (this.completeKickerEl) {
+        this.completeKickerEl.textContent = `${levelName || "SECTOR"} CLEARED`;
+      }
+      if (this.completeSubtitleEl) {
+        this.completeSubtitleEl.textContent =
+          totalBombs === 1
+            ? "The bomb has been safely secured!"
+            : `All ${totalBombs} bombs have been safely secured!`;
+      }
+      if (this.lcSecuredEl) {
+        this.lcSecuredEl.textContent = `${bombsSecured}/${totalBombs}`;
+      }
+      if (this.lcBaseEl) {
+        this.lcBaseEl.textContent = `+${basePoints}`;
+      }
+      if (this.lcSpeedEl) {
+        this.lcSpeedEl.textContent = `+${speedBonus}`;
+      }
+      if (this.lcClearEl) {
+        this.lcClearEl.textContent = `+${clearBonus}`;
+      }
+      if (this.lcTimeEl) {
+        this.lcTimeEl.textContent = this._formatTime(elapsedSeconds);
+      }
+      if (this.lcTotalEl) {
+        this.lcTotalEl.textContent = String(Math.max(0, Math.floor(totalScore))).padStart(6, "0");
+      }
+      this.setScreen(BombSweep.GameState.LEVEL_COMPLETE);
     }
 
     setStatus(label, variant = "normal") {

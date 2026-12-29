@@ -140,6 +140,52 @@
             </div>
           </div>
         </div>
+
+        <!-- Level Complete Overlay -->
+        <div id="complete-overlay" class="title-overlay is-hidden" role="dialog" aria-labelledby="complete-title">
+          <div class="title-card title-card--safe">
+            <div class="hazard-bar hazard-bar--safe" aria-hidden="true"></div>
+            <p id="complete-kicker" class="title-kicker title-kicker--safe">SECTOR 01 CLEARED</p>
+            <h2 id="complete-title" class="game-title">LEVEL COMPLETE</h2>
+            <p id="complete-subtitle" class="title-subtitle">
+              All bombs have been safely secured!
+            </p>
+
+            <div class="score-breakdown" aria-label="Score breakdown">
+              <div class="bd-row">
+                <span class="bd-label">SECURED (<span id="lc-secured">0/6</span>)</span>
+                <span id="lc-base" class="bd-value">+0</span>
+              </div>
+              <div class="bd-row">
+                <span class="bd-label">SPEED BONUS</span>
+                <span id="lc-speed" class="bd-value bd-value--safe">+0</span>
+              </div>
+              <div class="bd-row">
+                <span class="bd-label">CLEAR BONUS</span>
+                <span id="lc-clear" class="bd-value bd-value--safe">+0</span>
+              </div>
+              <div class="bd-row">
+                <span class="bd-label">CLEAR TIME</span>
+                <span id="lc-time" class="bd-value">00:00</span>
+              </div>
+              <div class="bd-divider" aria-hidden="true"></div>
+              <div class="bd-row bd-row--total">
+                <span class="bd-label">TOTAL SCORE</span>
+                <span id="lc-total" class="bd-value bd-value--total">000000</span>
+              </div>
+            </div>
+
+            <div class="gameover-actions">
+              <button id="play-again-btn" class="start-btn start-btn--safe" type="button">
+                <span class="start-btn-icon" aria-hidden="true">↻</span>
+                <span>PLAY AGAIN</span>
+              </button>
+              <button id="lc-menu-btn" class="secondary-btn" type="button">
+                TITLE MENU
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </main>
 

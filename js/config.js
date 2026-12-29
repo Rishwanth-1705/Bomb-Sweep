@@ -8,6 +8,7 @@
   BombSweep.GameState = Object.freeze({
     MENU: "MENU",
     PLAYING: "PLAYING",
+    LEVEL_COMPLETE: "LEVEL_COMPLETE",
     GAME_OVER: "GAME_OVER",
   });
 
@@ -39,6 +40,7 @@
       chainTriggerDelay: 0.18, // Delay before a chain-hit bomb detonates
       explosionDuration: 0.65, // Seconds blast flames & shockwaves stay visible
       gameOverDelay: 0.72,     // Dramatic beat after detonation before showing Game Over card
+      levelCompleteDelay: 0.55,// Celebratory beat after final secure before showing Level Complete card
       warnThreshold: 3.0,      // Seconds left when blinking accelerates to amber/orange
       criticalThreshold: 1.5,  // Seconds left when rapid urgent red blink begins
       scorchPerBlast: 0.55,    // Persistent floor scorch opacity added per blast
@@ -47,9 +49,11 @@
     },
 
     SCORE: {
-      crateDestroyed: 100,     // Points awarded when a bomb shatters a destructible crate
-      bombSecured: 250,        // Base points for securing a bomb in a safe zone
-      clutchBonus: 100,        // Extra points when secured with <= criticalThreshold left
+      crateDestroyed: 100,       // Points awarded when a bomb shatters a destructible crate
+      bombSecured: 250,          // Base points for every bomb secured in a safe zone
+      speedBonusPerSecond: 20,   // Bonus points per second remaining when secured quickly
+      fastSaveRatio: 0.55,       // Remaining/duration ratio threshold labeled as "FAST SAVE"
+      levelClearBonus: 500,      // Bonus awarded when all bombs in a level are secured
     },
 
     LEVELS: [

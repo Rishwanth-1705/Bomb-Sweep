@@ -36,9 +36,15 @@
       this.bombsRemaining = 0;
       this.bombsSecured = 0;
       this.totalBombs = 0;
+      this.basePointsTotal = 0;
+      this.speedBonusTotal = 0;
+      this.clearBonusAwarded = 0;
       this.pendingGameOver = false;
       this.gameOverTimer = 0;
+      this.pendingLevelComplete = false;
+      this.levelCompleteTimer = 0;
       this.detonationSector = "";
+      this.currentLevelName = "SECTOR 01";
 
       this._rafId = null;
       this._lastTimestamp = 0;
@@ -113,6 +119,21 @@
       this.hud.setStatus("DETONATION", "danger");
     }
 
+    _triggerLevelComplete() {
+      if (this.state !== BombSweep.GameState.PLAYING || this.pendingGameOver || this.pendingLevelComplete) {
+        return;
+      }
+
+      this.pendingLevelComplete = true;
+      this.levelCompleteTimer = BombSweep.Config.BOMB.levelCompleteDelay;
+      this.clearBonusAwarded = BombSweep.Config.SCORE.levelClearBonus;
+      this.score += this.clearBonusAwarded;
+      this.input.setMovementEnabled(false);
+      this.sound.playAllSecured();
+      this.hud.setStatus("ALL SECURED", "active");
+      this._syncHud();
+    }
+
     _resetRunState() {
       const levelCfg = BombSweep.Config.LEVELS[0];
       const spawn = levelCfg.spawn || {
@@ -123,9 +144,15 @@
       this.score = 0;
       this.elapsedSeconds = 0;
       this.level = levelCfg.level;
+      this.currentLevelName = levelCfg.name || `SECTOR ${String(levelCfg.level).padStart(2, "0")}`;
       this.bombsSecured = 0;
+      this.basePointsTotal = 0;
+      this.speedBonusTotal = 0;
+      this.clearBonusAwarded = 0;
       this.pendingGameOver = false;
       this.gameOverTimer = 0;
+      this.pendingLevelComplete = false;
+      this.levelCompleteTimer = 0;
       this.detonationSector = "";
 
       this.grid.resetTiles(
@@ -226,6 +253,23 @@
               sectorLabel: this.detonationSector,
             });
           }
+        } else if (this.pendingLevelComplete) {
+          this.levelCompleteTimer -= dt;
+          if (this.levelCompleteTimer <= 0) {
+            this.pendingLevelComplete = false;
+            this.state = BombSweep.GameState.LEVEL_COMPLETE;
+            this.input.setMode(this.state);
+            this.hud.showLevelComplete({
+              levelName: this.currentLevelName,
+              bombsSecured: this.bombsSecured,
+              totalBombs: this.totalBombs,
+              basePoints: this.basePointsTotal,
+              speedBonus: this.speedBonusTotal,
+              clearBonus: this.clearBonusAwarded,
+              totalScore: this.score,
+              elapsedSeconds: this.elapsedSeconds,
+            });
+          }
         } else {
           this.elapsedSeconds += dt;
           this.input.update(dt);
@@ -244,22 +288,27 @@
 
       this.grid.update(dt);
       this.bombs.update(dt, this.grid, {
-        tickTimers: this.state === BombSweep.GameState.PLAYING && !this.pendingGameOver,
+        tickTimers:
+          this.state === BombSweep.GameState.PLAYING &&
+          !this.pendingGameOver &&
+          !this.pendingLevelComplete,
         playerPos: this.player.getGridPosition(),
         callbacks: {
           onBombTick: (isCritical) => {
             this.sound.playTick(isCritical);
           },
-          onBombSecured: (_bomb, { isClutch, points }) => {
+          onBombSecured: (_bomb, { basePoints, speedBonus, points, isFast }) => {
             this.bombsSecured += 1;
+            this.basePointsTotal += basePoints;
+            this.speedBonusTotal += speedBonus;
             this.score += points;
             this.bombsRemaining = this.bombs.getActiveCount();
-            this.sound.playSecured(isClutch);
+            this.sound.playSecured(isFast);
+            this._syncHud(); // Update Score & Secured HUD instantly
+
             if (this.bombsRemaining === 0 && !this.pendingGameOver) {
-              this.sound.playAllSecured();
-              this.hud.setStatus("ALL SECURED", "active");
+              this._triggerLevelComplete();
             }
-            this._syncHud();
           },
           onCrateDestroyed: () => {
             this.score += BombSweep.Config.SCORE.crateDestroyed;

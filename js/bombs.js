@@ -325,7 +325,6 @@
 
     _secureBomb(bomb, index, grid, callbacks) {
       if (bomb.secured || this.securedIds.has(bomb.id)) return;
-      const cfg = BombSweep.Config.BOMB;
       const scoreCfg = BombSweep.Config.SCORE;
 
       bomb.secured = true;
@@ -333,20 +332,31 @@
       this.securedIds.add(bomb.id);
       this.bombs.splice(index, 1);
 
-      const isClutch = bomb.remaining <= cfg.criticalThreshold;
-      const points = scoreCfg.bombSecured + (isClutch ? scoreCfg.clutchBonus : 0);
+      const remainingSafe = Math.max(0, bomb.remaining);
+      const timeRatio = bomb.duration > 0 ? Math.min(1, remainingSafe / bomb.duration) : 0;
+      const basePoints = scoreCfg.bombSecured;
+      const speedBonus = Math.round(remainingSafe * scoreCfg.speedBonusPerSecond);
+      const totalPoints = basePoints + speedBonus;
+      const isFast = timeRatio >= scoreCfg.fastSaveRatio;
 
       grid.triggerSafeZonePulse(bomb.col, bomb.row);
       this._spawnSecuredParticles(bomb.col, bomb.row);
       this._spawnPopup(
         bomb.col,
         bomb.row,
-        isClutch ? `CLUTCH +${points}!` : `SECURED +${points}`,
-        isClutch ? "#ffd466" : "#6dffbf"
+        isFast ? `FAST +${totalPoints}!` : `SECURED +${totalPoints}`,
+        isFast ? "#ffd466" : "#6dffbf",
+        speedBonus > 0 ? `+${speedBonus} SPEED` : ""
       );
 
       if (callbacks.onBombSecured) {
-        callbacks.onBombSecured(bomb, { isClutch, points });
+        callbacks.onBombSecured(bomb, {
+          basePoints,
+          speedBonus,
+          points: totalPoints,
+          isFast,
+          remaining: remainingSafe,
+        });
       }
     }
 
@@ -833,14 +843,15 @@
       }
     }
 
-    _spawnPopup(col, row, text, color) {
+    _spawnPopup(col, row, text, color, subText = "") {
       this.popups.push({
         col,
         row,
         text,
+        subText,
         color,
         age: 0,
-        life: 1.05,
+        life: 1.2,
       });
     }
 
@@ -935,6 +946,16 @@
         ctx.fillText(pop.text, pos.x + 1, y + 1.5);
         ctx.fillStyle = pop.color;
         ctx.fillText(pop.text, pos.x, y);
+
+        if (pop.subText) {
+          const subSize = Math.max(9, fontSize - 3);
+          ctx.font = `700 ${subSize}px "JetBrains Mono", Consolas, monospace`;
+          ctx.fillStyle = "rgba(10, 14, 12, 0.85)";
+          ctx.fillText(pop.subText, pos.x + 1, y + fontSize + 1);
+          ctx.fillStyle = "#b8ffe0";
+          ctx.fillText(pop.subText, pos.x, y + fontSize);
+          ctx.font = `700 ${fontSize}px "JetBrains Mono", Consolas, monospace`;
+        }
       }
       ctx.restore();
     }
