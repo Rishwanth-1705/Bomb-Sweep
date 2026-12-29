@@ -145,13 +145,13 @@
         level: 3,
         name: "SECTOR 03 — GAUNTLET",
         spawn: { col: 5, row: 4 },
-        timeLimit: 62, // Balanced for moving barriers, narrow funnels, and 6 bombs
-        moveLimit: 82, // Challenging but fair (optimal clear ≈ 63 moves + timing buffer)
-        pushLimit: 26,
+        timeLimit: 68, // Strategic routing for 6 prioritized color-matched bombs
+        moveLimit: 88, // Challenging but fair with zone matching & moving barriers
+        pushLimit: 28,
         briefing: [
-          "Final gauntlet: navigate narrow funnels to secure all 6 timed bombs.",
-          "Time your steps and pushes around moving red patrol barriers — they never crush you.",
-          "Step on Switch A to open the North vault; every second left earns speed bonuses!",
+          "Prioritize the shortest countdown first — follow the pulsing NEXT reticle & HUD alert.",
+          "Match each color-coded bomb (W, N, E) to its matching glowing safe zone!",
+          "Use Switch A for the North (N) vault and time pushes past the moving patrol barriers.",
         ],
         walls: [
           [4, 0], [7, 0],
@@ -162,10 +162,11 @@
           [3, 7], [8, 7],
           [0, 2], [11, 2], // Narrows upper outer flanks for tighter routing
         ],
+        // Color-coded designated safe zones: matching bombs ONLY are accepted.
         safeZones: [
-          [5, 0],
-          [0, 4],
-          [11, 4],
+          { col: 5, row: 0, zoneId: "N", color: "#a78bfa", label: "N" },
+          { col: 0, row: 4, zoneId: "W", color: "#38bdf8", label: "W" },
+          { col: 11, row: 4, zoneId: "E", color: "#f59e0b", label: "E" },
         ],
         crates: [
           [2, 1], [9, 1],
@@ -196,13 +197,14 @@
             color: "#ff6b57",
           },
         ],
+        // Six bombs with distinct staggered timers requiring priority order & zone matching.
         bombs: [
-          { col: 5, row: 3, timer: 20.0, radius: 2 }, // Push UP through Gate A -> [5, 0]
-          { col: 3, row: 5, timer: 24.0, radius: 2 }, // Push UP + LEFT -> [0, 4]
-          { col: 8, row: 5, timer: 28.0, radius: 2 }, // Push UP + RIGHT -> [11, 4]
-          { col: 6, row: 4, timer: 32.0, radius: 2 }, // Time past East barrier -> [11, 4]
-          { col: 2, row: 4, timer: 36.0, radius: 2 }, // Narrow West funnel -> [0, 4]
-          { col: 9, row: 4, timer: 40.0, radius: 2 }, // Narrow East funnel -> [11, 4]
+          { col: 3, row: 5, timer: 16.0, radius: 2, zoneId: "W", color: "#38bdf8", label: "W" }, // #1 URGENT
+          { col: 5, row: 3, timer: 22.0, radius: 2, zoneId: "N", color: "#a78bfa", label: "N" }, // #2 Vault
+          { col: 9, row: 4, timer: 26.0, radius: 2, zoneId: "E", color: "#f59e0b", label: "E" }, // #3 East
+          { col: 6, row: 4, timer: 32.0, radius: 2, zoneId: "E", color: "#f59e0b", label: "E" }, // #4 Past Barrier
+          { col: 2, row: 4, timer: 36.0, radius: 2, zoneId: "W", color: "#38bdf8", label: "W" }, // #5 West
+          { col: 8, row: 5, timer: 42.0, radius: 2, zoneId: "E", color: "#f59e0b", label: "E" }, // #6 East South
         ],
       },
     ],

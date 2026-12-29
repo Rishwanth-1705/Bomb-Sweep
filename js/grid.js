@@ -38,7 +38,19 @@
     ) {
       const wallSet = new Set(wallCoords.map(([c, r]) => `${c},${r}`));
       const crateSet = new Set(crateCoords.map(([c, r]) => `${c},${r}`));
-      const safeSet = new Set(safeZoneCoords.map(([c, r]) => `${c},${r}`));
+      // Support both simple [col, row] tuples and color-coded { col, row, zoneId, color, label } objects
+      const safeMap = new Map();
+      for (const sz of safeZoneCoords) {
+        if (Array.isArray(sz)) {
+          safeMap.set(`${sz[0]},${sz[1]}`, { zoneId: null, color: "#38d996", label: "SAFE" });
+        } else if (sz && typeof sz === "object") {
+          safeMap.set(`${sz.col},${sz.row}`, {
+            zoneId: sz.zoneId || null,
+            color: sz.color || "#38d996",
+            label: sz.label || "SAFE",
+          });
+        }
+      }
       this.tiles = [];
       this.collisionFlashes = [];
       this.wallFlashes = [];
@@ -114,11 +126,15 @@
           if (wallSet.has(key)) type = "wall";
           else if (crateSet.has(key)) type = "crate";
 
+          const safeMeta = safeMap.get(key) || null;
           rowData.push({
             col,
             row,
             type,
-            isSafeZone: type === "floor" && safeSet.has(key),
+            isSafeZone: type === "floor" && Boolean(safeMeta),
+            zoneId: safeMeta ? safeMeta.zoneId : null,
+            zoneColor: safeMeta ? safeMeta.color : "#38d996",
+            zoneLabel: safeMeta ? safeMeta.label : "SAFE",
             visited: false,
             scorched: 0, // Persistent charred blast mark intensity [0..1]
             state: "idle",
@@ -218,6 +234,27 @@
     isSafeZone(col, row) {
       const tile = this.getTile(col, row);
       return Boolean(tile && tile.isSafeZone);
+    }
+
+    /**
+     * Checks whether a bomb with optional zoneId is accepted by the safe zone at (col, row).
+     * Unrestricted bombs/zones accept any match.
+     */
+    isMatchingSafeZone(col, row, bombZoneId = null) {
+      const tile = this.getTile(col, row);
+      if (!tile || !tile.isSafeZone) return false;
+      if (!bombZoneId || !tile.zoneId) return true;
+      return tile.zoneId === bombZoneId;
+    }
+
+    getSafeZoneInfo(col, row) {
+      const tile = this.getTile(col, row);
+      if (!tile || !tile.isSafeZone) return null;
+      return { zoneId: tile.zoneId, color: tile.zoneColor, label: tile.zoneLabel };
+    }
+
+    setUrgentZoneId(zoneId) {
+      this._urgentZoneId = zoneId || null;
     }
 
     triggerSafeZonePulse(col, row) {
@@ -584,9 +621,9 @@
             ctx.fill();
           }
 
-          // Designated glowing safe zone pad
+          // Designated glowing safe zone pad (color-coded on priority levels)
           if (tile.isSafeZone) {
-            this._drawSafeZoneTile(ctx, x, y, size, radius, colors, cellSize, time);
+            this._drawSafeZoneTile(ctx, x, y, size, radius, colors, cellSize, time, tile);
           }
 
           // Subtle top bevel highlight
@@ -806,37 +843,45 @@
       ctx.stroke();
     }
 
-    _drawSafeZoneTile(ctx, x, y, size, radius, colors, cellSize, time) {
+    _drawSafeZoneTile(ctx, x, y, size, radius, colors, cellSize, time, tile = null) {
       const cx = x + size / 2;
       const cy = y + size / 2;
-      const pulse = 0.5 + 0.5 * Math.sin(time * 3.4);
+      const isTargetMatch = Boolean(tile && tile.zoneId && this._urgentZoneId === tile.zoneId);
+      const pulse = 0.5 + 0.5 * Math.sin(time * (isTargetMatch ? 7.5 : 3.4));
+      const zoneColor = (tile && tile.zoneColor) || colors.safeZone;
+      const zoneLabel = (tile && tile.zoneLabel) || "SAFE";
+      const isCoded = Boolean(tile && tile.zoneId);
 
       ctx.save();
 
-      // Soft outer emerald halo radiating across the pad
-      const halo = ctx.createRadialGradient(cx, cy, size * 0.08, cx, cy, size * 0.62);
-      halo.addColorStop(0, `rgba(56, 217, 150, ${(0.22 + pulse * 0.14).toFixed(3)})`);
-      halo.addColorStop(0.65, `rgba(56, 217, 150, ${(0.08 + pulse * 0.06).toFixed(3)})`);
-      halo.addColorStop(1, "rgba(56, 217, 150, 0)");
+      // Soft outer halo radiating across the pad in the zone's signature color
+      const halo = ctx.createRadialGradient(cx, cy, size * 0.08, cx, cy, size * 0.64);
+      halo.addColorStop(0, zoneColor);
+      halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.globalAlpha = isTargetMatch ? 0.34 + pulse * 0.16 : 0.2 + pulse * 0.1;
       ctx.fillStyle = halo;
       this._roundRect(ctx, x, y, size, size, radius);
       ctx.fill();
+      ctx.globalAlpha = 1;
 
-      // Subtle glowing inner bevel frame
+      // Glowing inner bevel frame
       const inset = 3;
-      ctx.strokeStyle = `rgba(56, 217, 150, ${(0.55 + pulse * 0.38).toFixed(3)})`;
-      ctx.lineWidth = 1.75;
-      ctx.shadowColor = colors.safeZoneGlow;
-      ctx.shadowBlur = 8 + pulse * 6;
+      ctx.strokeStyle = zoneColor;
+      ctx.globalAlpha = isTargetMatch ? 0.78 + pulse * 0.22 : 0.58 + pulse * 0.32;
+      ctx.lineWidth = isTargetMatch ? 2.4 : 1.75;
+      ctx.shadowColor = zoneColor;
+      ctx.shadowBlur = isTargetMatch ? 14 + pulse * 8 : 8 + pulse * 5;
       this._roundRect(ctx, x + inset, y + inset, size - inset * 2, size - inset * 2, Math.max(2, radius - 1));
       ctx.stroke();
       ctx.shadowBlur = 0;
+      ctx.globalAlpha = 1;
 
-      // Subtle diagonal safe stripes along the inner pad
+      // Subtle diagonal stripes along inner pad
       ctx.save();
       this._roundRect(ctx, x + inset + 1, y + inset + 1, size - (inset + 1) * 2, size - (inset + 1) * 2, Math.max(2, radius - 2));
       ctx.clip();
-      ctx.strokeStyle = "rgba(56, 217, 150, 0.1)";
+      ctx.strokeStyle = zoneColor;
+      ctx.globalAlpha = 0.12;
       ctx.lineWidth = 4;
       for (let d = -size; d < size * 2; d += 12) {
         ctx.beginPath();
@@ -847,38 +892,52 @@
       ctx.restore();
 
       // Animated inward corner chevron brackets
-      const cOff = Math.max(5, Math.floor(size * 0.14)) - pulse * 1.5;
+      const cOff = Math.max(5, Math.floor(size * 0.14)) - pulse * (isTargetMatch ? 2.2 : 1.4);
       const cLen = Math.max(5, Math.floor(size * 0.14));
-      ctx.strokeStyle = `rgba(145, 255, 206, ${(0.62 + pulse * 0.34).toFixed(3)})`;
+      ctx.strokeStyle = "#f4fffb";
+      ctx.globalAlpha = isTargetMatch ? 0.8 + pulse * 0.2 : 0.55 + pulse * 0.3;
       ctx.lineWidth = 1.8;
       ctx.lineCap = "round";
 
-      // TL, TR, BL, BR corner marks
       ctx.beginPath();
       ctx.moveTo(x + cOff, y + cOff + cLen);
       ctx.lineTo(x + cOff, y + cOff);
       ctx.lineTo(x + cOff + cLen, y + cOff);
-
       ctx.moveTo(x + size - cOff - cLen, y + cOff);
       ctx.lineTo(x + size - cOff, y + cOff);
       ctx.lineTo(x + size - cOff, y + cOff + cLen);
-
       ctx.moveTo(x + cOff, y + size - cOff - cLen);
       ctx.lineTo(x + cOff, y + size - cOff);
       ctx.lineTo(x + cOff + cLen, y + size - cOff);
-
       ctx.moveTo(x + size - cOff - cLen, y + size - cOff);
       ctx.lineTo(x + size - cOff, y + size - cOff);
       ctx.lineTo(x + size - cOff, y + size - cOff - cLen);
       ctx.stroke();
+      ctx.globalAlpha = 1;
 
-      // Crisp engraved "SAFE" label at center
-      const fontSize = Math.max(8, Math.min(11, Math.floor(cellSize * 0.19)));
-      ctx.font = `700 ${fontSize}px "JetBrains Mono", Consolas, monospace`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = `rgba(185, 255, 224, ${(0.6 + pulse * 0.32).toFixed(3)})`;
-      ctx.fillText("SAFE", cx, cy + 0.5);
+      // Zone emblem or "SAFE" label
+      if (isCoded) {
+        const fontSize = Math.max(12, Math.min(18, Math.floor(cellSize * 0.32)));
+        ctx.font = `700 ${fontSize}px "JetBrains Mono", Consolas, monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "rgba(8, 12, 12, 0.72)";
+        ctx.fillText(zoneLabel, cx + 1, cy - 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(zoneLabel, cx, cy - 3);
+
+        const subSize = Math.max(7, Math.min(9, Math.floor(cellSize * 0.14)));
+        ctx.font = `700 ${subSize}px "JetBrains Mono", Consolas, monospace`;
+        ctx.fillStyle = zoneColor;
+        ctx.fillText("SAFE", cx, cy + fontSize * 0.52);
+      } else {
+        const fontSize = Math.max(8, Math.min(11, Math.floor(cellSize * 0.19)));
+        ctx.font = `700 ${fontSize}px "JetBrains Mono", Consolas, monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = `rgba(185, 255, 224, ${(0.6 + pulse * 0.32).toFixed(3)})`;
+        ctx.fillText(zoneLabel, cx, cy + 0.5);
+      }
 
       ctx.restore();
     }

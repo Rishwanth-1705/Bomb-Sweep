@@ -383,6 +383,16 @@
     }
 
     _syncHud() {
+      const urgent = this.bombs.getMostUrgentBomb();
+      const urgentBombInfo =
+        urgent && (this.state === BombSweep.GameState.PLAYING || this.state === BombSweep.GameState.BRIEFING)
+          ? {
+              sector: this.grid.getSectorLabel(urgent.col, urgent.row),
+              zoneLabel: urgent.zoneLabel || null,
+              remaining: Math.max(0, urgent.remaining),
+            }
+          : null;
+
       this.hud.update({
         score: this.score,
         timeRemaining: this.timeRemaining,
@@ -393,6 +403,7 @@
         movesRemaining: this.movesRemaining,
         pushLimit: this.pushLimit,
         pushesRemaining: this.pushesRemaining,
+        urgentBombInfo,
         sectorLabel:
           this.state === BombSweep.GameState.PLAYING
             ? this.grid.getSectorLabel(this.player.col, this.player.row)

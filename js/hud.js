@@ -56,6 +56,7 @@
       this.movesBarEl = document.getElementById("moves-bar");
       this.pushesEl = document.getElementById("hud-pushes");
       this.pushesBarEl = document.getElementById("pushes-bar");
+      this.priorityEl = document.getElementById("hud-priority");
 
       this._lastFormattedTime = "";
       this._lastScore = null;
@@ -297,6 +298,7 @@
       movesRemaining = null,
       pushLimit = null,
       pushesRemaining = null,
+      urgentBombInfo = null,
     }) {
       if (score !== this._lastScore && this.scoreEl) {
         const increased = this._lastScore !== null && score > this._lastScore;
@@ -347,6 +349,23 @@
       if (hasLimits) {
         this._updateResourceMeter(this.movesEl, this.movesBarEl, movesRemaining, moveLimit, "_lastMovesText");
         this._updateResourceMeter(this.pushesEl, this.pushesBarEl, pushesRemaining, pushLimit, "_lastPushesText");
+      }
+
+      if (this.priorityEl) {
+        if (urgentBombInfo) {
+          const sec = urgentBombInfo.remaining < 10
+            ? urgentBombInfo.remaining.toFixed(1)
+            : String(Math.ceil(urgentBombInfo.remaining));
+          const zonePart = urgentBombInfo.zoneLabel ? ` · ${urgentBombInfo.zoneLabel}` : "";
+          this.priorityEl.textContent = `${urgentBombInfo.sector}${zonePart} · ${sec}s`;
+          const isCrit = urgentBombInfo.remaining <= 5.0;
+          const isWarn = !isCrit && urgentBombInfo.remaining <= 10.0;
+          this.priorityEl.classList.toggle("is-critical", isCrit);
+          this.priorityEl.classList.toggle("is-warning", isWarn);
+        } else {
+          this.priorityEl.textContent = "--";
+          this.priorityEl.classList.remove("is-critical", "is-warning");
+        }
       }
     }
 

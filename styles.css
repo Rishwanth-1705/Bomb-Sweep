@@ -300,6 +300,38 @@ body {
   background: var(--border-subtle);
 }
 
+.res-item--priority {
+  min-width: auto;
+  gap: 8px;
+}
+
+.priority-pill {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 3px 9px;
+  border-radius: 4px;
+  background: #232c29;
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.priority-pill.is-warning {
+  color: var(--accent-amber-bright);
+  border-color: rgba(242, 169, 59, 0.65);
+  background: rgba(242, 169, 59, 0.14);
+}
+
+.priority-pill.is-critical {
+  color: #ff9c8f;
+  border-color: rgba(255, 79, 58, 0.85);
+  background: rgba(255, 79, 58, 0.2);
+  animation: timer-blink 0.65s ease-in-out infinite;
+}
+
 /* ---------------- Canvas Stage ---------------- */
 .stage-frame {
   position: relative;

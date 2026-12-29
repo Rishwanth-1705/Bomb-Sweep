@@ -70,6 +70,9 @@
           chainTriggered: false,
           securing: false, // True while sliding onto a safe zone (countdown frozen for clutch saves)
           secured: false,  // Permanently true once disarmed on a safe zone (never explodes)
+          zoneId: item.zoneId || null,
+          zoneColor: item.color || null,
+          zoneLabel: item.label || null,
           pulsePhase: Math.random() * Math.PI * 2,
           movable: true,
         });
@@ -86,6 +89,20 @@
 
     getActiveCount() {
       return this.bombs.length;
+    }
+
+    /**
+     * Returns the unsecured bomb with the shortest remaining countdown timer.
+     */
+    getMostUrgentBomb() {
+      let urgent = null;
+      for (const b of this.bombs) {
+        if (b.secured || b.securing) continue;
+        if (!urgent || b.remaining < urgent.remaining) {
+          urgent = b;
+        }
+      }
+      return urgent;
     }
 
     /**
@@ -121,6 +138,15 @@
       if (this.hasBombAt(destCol, destRow)) {
         return { allowed: false, reason: "bomb", destCol, destRow };
       }
+      // Enforce color-coded safe zone matching when a bomb specifies a target zoneId
+      if (
+        bomb.zoneId &&
+        grid.isSafeZone(destCol, destRow) &&
+        grid.isMatchingSafeZone &&
+        !grid.isMatchingSafeZone(destCol, destRow, bomb.zoneId)
+      ) {
+        return { allowed: false, reason: "wrong_zone", destCol, destRow };
+      }
 
       return { allowed: true, reason: null, destCol, destRow };
     }
@@ -143,6 +169,9 @@
           bomb.bumpDir = { dx, dy };
           grid.triggerCollisionFlash(bomb.col, bomb.row, dx, dy, check.reason);
           this._spawnWallSparks(bomb.col + dx * 0.44, bomb.row + dy * 0.44, -dx, -dy);
+          if (check.reason === "wrong_zone" && bomb.zoneLabel) {
+            this._spawnPopup(bomb.col, bomb.row, `ZONE ${bomb.zoneLabel} ONLY!`, bomb.zoneColor || "#ff8066");
+          }
         }
         return { pushed: false, reason: check.reason, destCol: check.destCol, destRow: check.destRow };
       }
@@ -157,8 +186,11 @@
       bomb.isMoving = true;
       bomb.isBumping = false;
 
-      // Immediately lock the countdown if pushed onto a safe zone before reaching zero
-      if (grid.isSafeZone(bomb.col, bomb.row) && bomb.remaining > 0) {
+      // Immediately lock countdown if pushed onto a MATCHING safe zone before reaching zero
+      const safeMatch = grid.isMatchingSafeZone
+        ? grid.isMatchingSafeZone(bomb.col, bomb.row, bomb.zoneId)
+        : grid.isSafeZone(bomb.col, bomb.row);
+      if (safeMatch && bomb.remaining > 0) {
         bomb.securing = true;
         bomb.chainTriggered = false;
       }
@@ -467,9 +499,13 @@
       // 1. Floor danger preview beneath warning bombs
       this._renderDangerPreviews(ctx, grid, time);
 
-      // 2. Armed timer bombs
+      // 2. Armed timer bombs (highlight the most urgent bomb with priority reticle)
+      const urgent = this.getMostUrgentBomb();
+      if (grid.setUrgentZoneId) {
+        grid.setUrgentZoneId(urgent && urgent.zoneId ? urgent.zoneId : null);
+      }
       for (const bomb of this.bombs) {
-        this._renderBomb(ctx, grid, bomb, time);
+        this._renderBomb(ctx, grid, bomb, time, urgent && bomb.id === urgent.id);
       }
 
       // 3. Active explosion blast waves
@@ -521,7 +557,7 @@
       ctx.restore();
     }
 
-    _renderBomb(ctx, grid, bomb, time) {
+    _renderBomb(ctx, grid, bomb, time, isUrgent = false) {
       const cfg = BombSweep.Config.BOMB;
       const colors = BombSweep.Config.COLORS;
       const { cellSize } = grid.metrics;
@@ -543,6 +579,12 @@
       const r = cellSize * 0.31 * scaleMult;
       let x = center.x;
       let y = center.y + cellSize * 0.03;
+
+      // Subtle tremble jitter when countdown hits critical danger window
+      if (isCritical && !bomb.securing) {
+        x += Math.sin(time * 58 + bomb.id) * 1.4;
+        y += Math.cos(time * 64 + bomb.id) * 1.2;
+      }
 
       // Subtle rattle nudge toward blocking obstacle when a push is rejected
       if (bomb.isBumping) {
@@ -681,6 +723,71 @@
       ctx.fillText(displayText, x + 0.5, y + 1);
       ctx.fillStyle = isCritical && isBlinkOn ? "#ffd2cb" : "#f7f3ea";
       ctx.fillText(displayText, x, y);
+
+      // Priority target reticle & sonar ring around the shortest-countdown bomb
+      if (isUrgent && !bomb.securing) {
+        const retR = cellSize * 0.47;
+        const retPulse = 0.5 + 0.5 * Math.sin(time * 6.5);
+        const retColor = isCritical ? "#ff4f3a" : bomb.zoneColor || "#ffd466";
+        ctx.save();
+        ctx.strokeStyle = retColor;
+        ctx.globalAlpha = 0.48 + retPulse * 0.45;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.lineDashOffset = -time * 24;
+        ctx.beginPath();
+        ctx.arc(x, y, retR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Expanding subtle warning sonar wave
+        const waveT = (time * 1.15) % 1;
+        ctx.globalAlpha = (1 - waveT) * (isCritical ? 0.55 : 0.3);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(x, y, cellSize * (0.36 + waveT * 0.36), 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Compact "NEXT" callout tag right above the priority bomb
+        const tagY = center.y - cellSize * 0.49;
+        const tagFont = Math.max(7, Math.min(9, Math.floor(cellSize * 0.145)));
+        ctx.globalAlpha = 0.95;
+        ctx.fillStyle = "rgba(12, 16, 15, 0.88)";
+        this._roundRect(ctx, x - 16, tagY - 6, 32, 12, 3);
+        ctx.fill();
+        ctx.strokeStyle = retColor;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.font = `700 ${tagFont}px "JetBrains Mono", Consolas, monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = isCritical ? "#ff9e8e" : retColor;
+        ctx.fillText("NEXT", x, tagY + 0.5);
+        ctx.restore();
+      }
+
+      // Color-coded target zone badge (W / N / E) below bombs with required safe zones
+      if (bomb.zoneLabel && bomb.zoneColor) {
+        const badgeW = Math.max(15, Math.floor(cellSize * 0.28));
+        const badgeH = Math.max(12, Math.floor(cellSize * 0.21));
+        const bx = x - badgeW / 2;
+        const by = y + cellSize * 0.27;
+        ctx.save();
+        ctx.fillStyle = bomb.zoneColor;
+        ctx.strokeStyle = "#101615";
+        ctx.lineWidth = 1.4;
+        this._roundRect(ctx, bx, by, badgeW, badgeH, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        const bFont = Math.max(8, Math.min(11, Math.floor(cellSize * 0.175)));
+        ctx.font = `700 ${bFont}px "JetBrains Mono", Consolas, monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#0f1514";
+        ctx.fillText(bomb.zoneLabel, x, by + badgeH / 2 + 0.5);
+        ctx.restore();
+      }
 
       ctx.restore();
     }
