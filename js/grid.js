@@ -111,7 +111,7 @@
         return { allowed: false, reason: "crate", col: targetCol, row: targetRow };
       }
       if (bombManager && bombManager.hasBombAt(targetCol, targetRow)) {
-        // Bombs act as solid immovable obstacles (pushing intentionally not implemented yet).
+        // Player can attempt to push this bomb via BombManager.tryPush().
         return { allowed: false, reason: "bomb", col: targetCol, row: targetRow };
       }
       return { allowed: true, reason: null, col: targetCol, row: targetRow };

@@ -24,6 +24,7 @@
 
     PLAYER: {
       moveDuration: 0.13,      // Seconds to ease smoothly between adjacent tiles
+      pushDuration: 0.175,     // Slightly weightier easing when pushing a bomb
       turnSpeed: 22,           // Smooth rotation speed (rad/s) for facing turns
       inputBufferWindow: 0.18, // Seconds to hold a buffered direction turn before expiring
       bumpDuration: 0.18,      // Visual squash/nudge feedback when colliding with a wall
@@ -39,6 +40,8 @@
       warnThreshold: 3.0,      // Seconds left when blinking accelerates to amber/orange
       criticalThreshold: 1.5,  // Seconds left when rapid urgent red blink begins
       scorchPerBlast: 0.55,    // Persistent floor scorch opacity added per blast
+      bumpDuration: 0.16,      // Rattle nudge duration when a pushed bomb hits an obstacle
+      bumpDistanceRatio: 0.14, // Fraction of cell size for blocked-bomb rattle nudge
     },
 
     SCORE: {
@@ -70,14 +73,14 @@
           [6, 6],
           [11, 6],
         ],
-        // Staggered timer bombs placed across the map (immovable; pushing not yet implemented).
+        // Staggered timer bombs placed across the map (pushable in 4 directions).
         bombs: [
-          { col: 1, row: 2, timer: 5.0, radius: 2 },
-          { col: 4, row: 2, timer: 6.5, radius: 2 },
-          { col: 10, row: 6, timer: 7.5, radius: 2 },
-          { col: 8, row: 2, timer: 8.5, radius: 2 },
-          { col: 6, row: 5, timer: 10.0, radius: 2 },
-          { col: 5, row: 5, timer: 12.5, radius: 2 }, // Chain-reacts from [6, 5]
+          { col: 1, row: 2, timer: 5.5, radius: 2 },
+          { col: 4, row: 2, timer: 7.0, radius: 2 },
+          { col: 7, row: 3, timer: 8.5, radius: 2 }, // Open lanes near spawn for immediate pushing
+          { col: 10, row: 6, timer: 9.5, radius: 2 },
+          { col: 6, row: 5, timer: 11.0, radius: 2 },
+          { col: 5, row: 5, timer: 13.5, radius: 2 }, // Chain-reacts from [6, 5]
         ],
       },
     ],

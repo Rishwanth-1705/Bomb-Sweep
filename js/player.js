@@ -29,7 +29,9 @@
       this.fromCol = startCol;
       this.fromRow = startRow;
       this.isMoving = false;
+      this.isPushing = false;
       this.moveElapsed = 0;
+      this.currentMoveDuration = BombSweep.Config.PLAYER.moveDuration;
 
       this.facing = "down";
       this.renderAngle = DIR_ANGLES.down;
@@ -60,7 +62,9 @@
       this.fromCol = col;
       this.fromRow = row;
       this.isMoving = false;
+      this.isPushing = false;
       this.moveElapsed = 0;
+      this.currentMoveDuration = BombSweep.Config.PLAYER.moveDuration;
       this.facing = "down";
       this.renderAngle = DIR_ANGLES.down;
       this.stepSide = 1;
@@ -76,15 +80,71 @@
      * Returns { moved, busy, reason, col, row }.
      */
     tryMove(dx, dy, dir, grid, isFreshTap = false, bombManager = null) {
+      const cfg = BombSweep.Config.PLAYER;
       if (dir) this.facing = dir;
 
       if (this.isMoving) {
-        return { moved: false, busy: true, reason: "moving", col: this.col, row: this.row };
+        return { moved: false, pushed: false, busy: true, reason: "moving", col: this.col, row: this.row };
       }
 
       const targetCol = this.col + dx;
       const targetRow = this.row + dy;
       const check = grid.checkMove(targetCol, targetRow, bombManager);
+
+      // Handle bomb collision as a push attempt in the player's facing direction
+      if (!check.allowed && check.reason === "bomb" && bombManager) {
+        const pushResult = bombManager.tryPush(
+          targetCol,
+          targetRow,
+          dx,
+          dy,
+          grid,
+          cfg.pushDuration,
+          isFreshTap
+        );
+
+        if (pushResult.pushed) {
+          this.fromCol = this.renderCol;
+          this.fromRow = this.renderRow;
+          this.col = targetCol;
+          this.row = targetRow;
+          this.moveElapsed = 0;
+          this.currentMoveDuration = cfg.pushDuration;
+          this.isMoving = true;
+          this.isPushing = true;
+          this.stepSide *= -1;
+          this.bumpCooldown = 0;
+
+          this._spawnStepDust(this.fromCol, this.fromRow, dx, dy, 6);
+          return {
+            moved: true,
+            pushed: true,
+            busy: false,
+            reason: null,
+            col: this.col,
+            row: this.row,
+            bombDestCol: pushResult.destCol,
+            bombDestRow: pushResult.destRow,
+          };
+        }
+
+        // Push blocked by wall/crate/boundary/another bomb — play sturdy resistance feedback
+        if (isFreshTap || this.bumpCooldown <= 0) {
+          this.bumpDir = { dx, dy };
+          this.bumpElapsed = 0;
+          this.isBumping = true;
+          this.bumpCooldown = 0.28;
+          this._spawnCollisionSparks(this.col, this.row, dx, dy);
+        }
+        return {
+          moved: false,
+          pushed: false,
+          busy: false,
+          reason: pushResult.reason,
+          col: targetCol,
+          row: targetRow,
+        };
+      }
 
       if (!check.allowed) {
         // Trigger bump & sparks immediately on fresh tap, or gently pulse while held
@@ -98,6 +158,7 @@
         }
         return {
           moved: false,
+          pushed: false,
           busy: false,
           reason: check.reason,
           col: targetCol,
@@ -105,19 +166,22 @@
         };
       }
 
-      // Valid move: commit integer grid position immediately and interpolate smoothly
+      // Valid normal step: commit integer grid position immediately and interpolate smoothly
       this.fromCol = this.renderCol;
       this.fromRow = this.renderRow;
       this.col = targetCol;
       this.row = targetRow;
       this.moveElapsed = 0;
+      this.currentMoveDuration = cfg.moveDuration;
       this.isMoving = true;
+      this.isPushing = false;
       this.stepSide *= -1;
       this.bumpCooldown = 0;
 
-      this._spawnStepDust(this.fromCol, this.fromRow, dx, dy);
+      this._spawnStepDust(this.fromCol, this.fromRow, dx, dy, 4);
       return {
         moved: true,
+        pushed: false,
         busy: false,
         reason: null,
         col: this.col,
@@ -147,7 +211,7 @@
 
       if (this.isMoving) {
         this.moveElapsed += dt;
-        const t = Math.min(1, this.moveElapsed / cfg.moveDuration);
+        const t = Math.min(1, this.moveElapsed / this.currentMoveDuration);
         // Smooth cubic ease-out for snappy yet silky grid stepping
         const eased = 1 - Math.pow(1 - t, 3);
 
@@ -158,6 +222,7 @@
           this.renderCol = this.col;
           this.renderRow = this.row;
           this.isMoving = false;
+          this.isPushing = false;
           stepCompleted = true;
         }
       }
@@ -198,20 +263,20 @@
       let x = center.x;
       let y = center.y;
 
-      const moveT = this.isMoving ? Math.min(1, this.moveElapsed / cfg.moveDuration) : 0;
+      const moveT = this.isMoving ? Math.min(1, this.moveElapsed / this.currentMoveDuration) : 0;
       const stepArc = this.isMoving ? Math.sin(moveT * Math.PI) : 0;
 
-      // Vertical hop while moving, gentle breathing when idle
+      // Vertical hop while walking (lower braced stance while pushing a heavy bomb)
       const stepBob = this.isMoving
-        ? stepArc * cellSize * 0.11
+        ? stepArc * cellSize * (this.isPushing ? 0.045 : 0.11)
         : Math.sin(time * 3.2) * cellSize * 0.022;
 
       // Squash & stretch along movement direction for lively game feel
       let scaleX = 1;
       let scaleY = 1;
       if (this.isMoving) {
-        scaleX = 1 + stepArc * 0.09;
-        scaleY = 1 - stepArc * 0.06;
+        scaleX = 1 + stepArc * (this.isPushing ? 0.12 : 0.09);
+        scaleY = 1 - stepArc * (this.isPushing ? 0.08 : 0.06);
       }
 
       // Wall collision nudge & brief impact compression
@@ -290,6 +355,21 @@
       );
       ctx.fill();
       ctx.stroke();
+
+      // Extended gloved bracing arms when actively pushing a bomb
+      if (this.isPushing) {
+        const reach = scale * (0.65 + stepArc * 0.45);
+        ctx.fillStyle = colors.playerTrim;
+        ctx.strokeStyle = "#171d1b";
+        ctx.lineWidth = Math.max(1.2, scale * 0.07);
+        this._drawRoundedCapsule(ctx, scale * 0.25, -scale * 0.72, reach * 0.65, scale * 0.34, scale * 0.12);
+        ctx.fill();
+        ctx.stroke();
+
+        this._drawRoundedCapsule(ctx, scale * 0.25, scale * 0.38, reach * 0.65, scale * 0.34, scale * 0.12);
+        ctx.fill();
+        ctx.stroke();
+      }
 
       // Shoulder armor pads (subtle opposing sway on stride)
       const sway = this.isMoving ? strideOffset * 0.18 : 0;
@@ -396,8 +476,8 @@
       }
     }
 
-    _spawnStepDust(col, row, dx, dy) {
-      for (let i = 0; i < 4; i++) {
+    _spawnStepDust(col, row, dx, dy, count = 4) {
+      for (let i = 0; i < count; i++) {
         const spread = (Math.random() - 0.5) * 0.48;
         this.particles.push({
           kind: "dust",

@@ -1,8 +1,8 @@
 /**
  * BOMB SWEEP — Timer Bomb & Environment Interaction Manager
  * Manages bomb sprites, countdown timers, accelerating blinking warnings, radial/numeric
- * countdown indicators, chain reactions, explosions, debris, and scorch interactions.
- * Note: Bomb pushing is intentionally NOT implemented yet (bombs remain solid/immovable).
+ * countdown indicators, four-direction pushing with smooth sliding and obstacle collision,
+ * chain reactions, explosions, debris, and scorch interactions.
  */
 (function (root) {
   const BombSweep = (root.BombSweep = root.BombSweep || {});
@@ -43,13 +43,24 @@
           id: this._nextId++,
           col: item.col,
           row: item.row,
+          renderCol: item.col,
+          renderRow: item.row,
+          fromCol: item.col,
+          fromRow: item.row,
+          isMoving: false,
+          moveElapsed: 0,
+          moveDuration: BombSweep.Config.PLAYER.pushDuration,
+          moveDir: { dx: 0, dy: 0 },
+          isBumping: false,
+          bumpElapsed: 0,
+          bumpDir: { dx: 0, dy: 0 },
+          rollPhase: 0,
           duration,
           remaining: duration,
           blastRadius: item.radius ?? cfg.defaultRadius,
           chainTriggered: false,
           pulsePhase: Math.random() * Math.PI * 2,
-          // Expansion hook for future pushing mechanic (always immovable for now)
-          movable: false,
+          movable: true,
         });
       }
     }
@@ -64,6 +75,73 @@
 
     getActiveCount() {
       return this.bombs.length;
+    }
+
+    /**
+     * Checks whether the given bomb can be pushed one tile in direction (dx, dy).
+     * Rejects moving bombs, outer boundaries, walls, crates, and other bombs.
+     */
+    canPush(bomb, dx, dy, grid) {
+      if (!bomb || !bomb.movable) {
+        return { allowed: false, reason: "immovable", destCol: bomb ? bomb.col : -1, destRow: bomb ? bomb.row : -1 };
+      }
+      if (bomb.isMoving) {
+        return { allowed: false, reason: "moving", destCol: bomb.col, destRow: bomb.row };
+      }
+
+      const destCol = bomb.col + dx;
+      const destRow = bomb.row + dy;
+
+      if (!grid.inBounds(destCol, destRow)) {
+        return { allowed: false, reason: "boundary", destCol, destRow };
+      }
+      if (grid.isWall(destCol, destRow)) {
+        return { allowed: false, reason: "wall", destCol, destRow };
+      }
+      if (grid.isCrate(destCol, destRow)) {
+        return { allowed: false, reason: "crate", destCol, destRow };
+      }
+      if (this.hasBombAt(destCol, destRow)) {
+        return { allowed: false, reason: "bomb", destCol, destRow };
+      }
+
+      return { allowed: true, reason: null, destCol, destRow };
+    }
+
+    /**
+     * Attempts to push the bomb at (col, row) by one grid cell in direction (dx, dy).
+     * Commits integer destination coordinates immediately and animates smooth sliding.
+     */
+    tryPush(col, row, dx, dy, grid, duration = BombSweep.Config.PLAYER.pushDuration, isFreshTap = false) {
+      const bomb = this.getBombAt(col, row);
+      if (!bomb) {
+        return { pushed: false, reason: "missing", destCol: col, destRow: row };
+      }
+
+      const check = this.canPush(bomb, dx, dy, grid);
+      if (!check.allowed) {
+        if (check.reason !== "moving" && (isFreshTap || !bomb.isBumping)) {
+          bomb.isBumping = true;
+          bomb.bumpElapsed = 0;
+          bomb.bumpDir = { dx, dy };
+          grid.triggerCollisionFlash(bomb.col, bomb.row, dx, dy, check.reason);
+          this._spawnWallSparks(bomb.col + dx * 0.44, bomb.row + dy * 0.44, -dx, -dy);
+        }
+        return { pushed: false, reason: check.reason, destCol: check.destCol, destRow: check.destRow };
+      }
+
+      bomb.fromCol = bomb.renderCol;
+      bomb.fromRow = bomb.renderRow;
+      bomb.col = check.destCol;
+      bomb.row = check.destRow;
+      bomb.moveElapsed = 0;
+      bomb.moveDuration = Math.max(0.05, duration);
+      bomb.moveDir = { dx, dy };
+      bomb.isMoving = true;
+      bomb.isBumping = false;
+
+      this._spawnPushSkidDust(bomb.fromCol, bomb.fromRow, dx, dy);
+      return { pushed: true, reason: null, destCol: bomb.col, destRow: bomb.row };
     }
 
     /**
@@ -112,6 +190,35 @@
      * Passing tickTimers=false keeps bombs visibly blinking on the title screen.
      */
     update(dt, grid, { tickTimers = true, playerPos = null, callbacks = {} } = {}) {
+      const bumpDur = BombSweep.Config.BOMB.bumpDuration;
+
+      // Advance smooth bomb sliding and blocked-push rattle animations
+      for (const bomb of this.bombs) {
+        if (bomb.isMoving) {
+          bomb.moveElapsed += dt;
+          const t = Math.min(1, bomb.moveElapsed / bomb.moveDuration);
+          const eased = 1 - Math.pow(1 - t, 3); // Matches player cubic ease-out in lockstep
+
+          bomb.renderCol = bomb.fromCol + (bomb.col - bomb.fromCol) * eased;
+          bomb.renderRow = bomb.fromRow + (bomb.row - bomb.fromRow) * eased;
+          bomb.rollPhase = Math.sin(t * Math.PI);
+
+          if (t >= 1) {
+            bomb.renderCol = bomb.col;
+            bomb.renderRow = bomb.row;
+            bomb.isMoving = false;
+            bomb.rollPhase = 0;
+          }
+        }
+
+        if (bomb.isBumping) {
+          bomb.bumpElapsed += dt;
+          if (bomb.bumpElapsed >= bumpDur) {
+            bomb.isBumping = false;
+          }
+        }
+      }
+
       if (tickTimers) {
         const toDetonate = [];
 
@@ -280,7 +387,7 @@
       const cfg = BombSweep.Config.BOMB;
       const colors = BombSweep.Config.COLORS;
       const { cellSize } = grid.metrics;
-      const center = grid.cellToWorldCenter(bomb.col, bomb.row);
+      const center = grid.cellToWorldCenter(bomb.renderCol, bomb.renderRow);
       const ratio = Math.max(0, Math.min(1, bomb.remaining / bomb.duration));
 
       const isCritical = bomb.remaining <= cfg.criticalThreshold || bomb.chainTriggered;
@@ -296,8 +403,25 @@
       const scaleMult = 1 + blinkWave * throbStrength;
 
       const r = cellSize * 0.31 * scaleMult;
-      const x = center.x;
-      const y = center.y + cellSize * 0.03;
+      let x = center.x;
+      let y = center.y + cellSize * 0.03;
+
+      // Subtle rattle nudge toward blocking obstacle when a push is rejected
+      if (bomb.isBumping) {
+        const bp = Math.min(1, bomb.bumpElapsed / cfg.bumpDuration);
+        const nudge = Math.sin(bp * Math.PI) * cellSize * cfg.bumpDistanceRatio;
+        x += bomb.bumpDir.dx * nudge;
+        y += bomb.bumpDir.dy * nudge;
+      }
+
+      // Subtle squash/lean wobble while sliding across a grid cell
+      const slideStretchX = bomb.isMoving
+        ? 1 + bomb.rollPhase * (bomb.moveDir.dx !== 0 ? 0.07 : -0.05)
+        : 1;
+      const slideStretchY = bomb.isMoving
+        ? 1 + bomb.rollPhase * (bomb.moveDir.dy !== 0 ? 0.07 : -0.05)
+        : 1;
+      const slideLift = bomb.isMoving ? bomb.rollPhase * cellSize * 0.03 : 0;
 
       ctx.save();
 
@@ -306,6 +430,11 @@
       ctx.beginPath();
       ctx.ellipse(x, y + r * 0.72, r * 0.96, r * 0.42, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // Apply slight lift and squash/stretch during push slide
+      ctx.translate(x, y - slideLift);
+      ctx.scale(slideStretchX, slideStretchY);
+      ctx.translate(-x, -y);
 
       // Urgent pulsing outer glow ring on floor
       if (isWarning || isCritical) {
@@ -523,6 +652,25 @@
           drag: 0.9,
           rot: Math.random() * Math.PI,
           vRot: (Math.random() - 0.5) * 14,
+        });
+      }
+    }
+
+    _spawnPushSkidDust(col, row, dx, dy) {
+      for (let i = 0; i < 6; i++) {
+        const spread = (Math.random() - 0.5) * 0.52;
+        this.particles.push({
+          kind: "smoke",
+          col: col - dx * 0.18 + (dy !== 0 ? spread : 0),
+          row: row - dy * 0.18 + (dx !== 0 ? spread : 0),
+          vx: -dx * (0.35 + Math.random() * 0.45) + (dy !== 0 ? spread * 0.6 : 0),
+          vy: -dy * (0.35 + Math.random() * 0.45) + (dx !== 0 ? spread * 0.6 : 0),
+          size: 0.075 + Math.random() * 0.05,
+          age: 0,
+          life: 0.28 + Math.random() * 0.14,
+          drag: 0.9,
+          rot: 0,
+          vRot: 0,
         });
       }
     }
