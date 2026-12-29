@@ -219,70 +219,88 @@
         level: 4,
         name: "SECTOR 04 — OMEGA CORE",
         spawn: { col: 5, row: 4 },
-        timeLimit: 72,
-        moveLimit: 92,
-        pushLimit: 30,
+        timeLimit: 70, // Intense finale clock for 7 bombs across 4 tricky zones
+        moveLimit: 118, // Careful planning required (live full-clear used 111 moves)
+        pushLimit: 36,  // Challenging corner-turn push budget (live full-clear used 26 pushes)
         briefing: [
-          "Bonus finale unlocked! Dual vaults, 2 moving barriers, and 6 color-matched bombs.",
-          "Switch A unlocks the North (N) vault; Switch B unlocks the South (S) vault.",
-          "Grab the +10s TIME, SPEED, and FREEZE power-ups to clear the core with bonus points!",
+          "OMEGA CORE: 7 bombs with shorter timers across 4 tucked-away safe zones (N, S, W, E).",
+          "Three moving patrol barriers guard the baffles — time corner pushes carefully!",
+          "Open Switch A (N) and Switch B (S), grab TIME/SPEED/FREEZE power-ups, and clear the core!",
         ],
         walls: [
-          [4, 0], [7, 0],
-          [4, 1], [6, 1], [7, 1],
-          [4, 6], [6, 6], [7, 6],
-          [4, 7], [7, 7],
-          [1, 3], [10, 3],
-          [1, 5], [10, 5],
+          // Locked North vault sealing [6, 0] N
+          [5, 0], [7, 0],
+          [5, 1], [7, 1],
+          // Locked South vault sealing [5, 7] S
+          [4, 6], [6, 6],
+          [4, 7], [6, 7],
+          // Asymmetric baffles framing tucked corner safe zones W [0,1] and E [11,6]
+          [0, 3],
+          [11, 4],
+          [2, 5], [9, 2],
+          [1, 0], [10, 7],
         ],
         safeZones: [
-          { col: 5, row: 0, zoneId: "N", color: "#a78bfa", label: "N" },
-          { col: 5, row: 7, zoneId: "S", color: "#34d399", label: "S" },
-          { col: 0, row: 4, zoneId: "W", color: "#38bdf8", label: "W" },
-          { col: 11, row: 4, zoneId: "E", color: "#f59e0b", label: "E" },
+          { col: 6, row: 0, zoneId: "N", color: "#a78bfa", label: "N" }, // Locked North vault
+          { col: 5, row: 7, zoneId: "S", color: "#34d399", label: "S" }, // Locked South vault
+          { col: 0, row: 1, zoneId: "W", color: "#38bdf8", label: "W" }, // Tucked NW corner
+          { col: 11, row: 6, zoneId: "E", color: "#f59e0b", label: "E" }, // Tucked SE corner
         ],
         crates: [
-          [2, 1], [9, 1],
-          [2, 6], [9, 6],
+          [3, 0],
+          [8, 7],
+          [0, 6],
+          [11, 1],
         ],
         switches: [
-          { id: "sw-omega-n", col: 3, row: 2, targetGate: "gate-omega-n", color: "#a78bfa", label: "A" },
-          { id: "sw-omega-s", col: 8, row: 5, targetGate: "gate-omega-s", color: "#34d399", label: "B" },
+          { id: "sw-omega-n", col: 4, row: 2, targetGate: "gate-omega-n", color: "#a78bfa", label: "A" },
+          { id: "sw-omega-s", col: 7, row: 5, targetGate: "gate-omega-s", color: "#34d399", label: "B" },
         ],
         gates: [
-          { id: "gate-omega-n", col: 5, row: 1, orientation: "vertical", color: "#a78bfa", label: "A" },
+          { id: "gate-omega-n", col: 6, row: 1, orientation: "vertical", color: "#a78bfa", label: "A" },
           { id: "gate-omega-s", col: 5, row: 6, orientation: "vertical", color: "#34d399", label: "B" },
         ],
+        // Three oscillating moving obstacles guarding key intersections.
         movingBarriers: [
           {
-            id: "mb-omega-w",
+            id: "mb-nw",
             startCol: 3, startRow: 3,
-            endCol: 3, endRow: 5,
+            endCol: 3, endRow: 4,
             moveDuration: 0.4,
             pauseDuration: 0.6,
             color: "#ff6b57",
           },
           {
-            id: "mb-omega-e",
-            startCol: 8, startRow: 2,
+            id: "mb-se",
+            startCol: 8, startRow: 3,
             endCol: 8, endRow: 4,
             moveDuration: 0.4,
             pauseDuration: 0.6,
             color: "#ff6b57",
           },
+          {
+            id: "mb-top",
+            startCol: 7, startRow: 2,
+            endCol: 7, endRow: 3,
+            moveDuration: 0.38,
+            pauseDuration: 0.55,
+            color: "#ff8c5a",
+          },
         ],
         powerUps: [
-          { col: 2, row: 2, type: "time", bonusSeconds: 10, bombBonus: 5 },
-          { col: 6, row: 3, type: "speed", duration: 6.0 },
-          { col: 9, row: 5, type: "freeze", duration: 5.0 },
+          { col: 1, row: 4, type: "time", bonusSeconds: 10, bombBonus: 5 },
+          { col: 6, row: 4, type: "speed", duration: 6.5 },
+          { col: 10, row: 3, type: "freeze", duration: 5.5 },
         ],
+        // Seven bombs with shorter staggered countdowns & multi-turn routes.
         bombs: [
-          { col: 5, row: 2, timer: 18.0, radius: 2, zoneId: "N", color: "#a78bfa", label: "N" }, // North Vault
-          { col: 5, row: 5, timer: 23.0, radius: 2, zoneId: "S", color: "#34d399", label: "S" }, // South Vault
-          { col: 2, row: 4, timer: 28.0, radius: 2, zoneId: "W", color: "#38bdf8", label: "W" }, // West Bay
-          { col: 9, row: 4, timer: 32.0, radius: 2, zoneId: "E", color: "#f59e0b", label: "E" }, // East Bay
-          { col: 4, row: 4, timer: 38.0, radius: 2, zoneId: "W", color: "#38bdf8", label: "W" }, // West Center
-          { col: 6, row: 4, timer: 42.0, radius: 2, zoneId: "E", color: "#f59e0b", label: "E" }, // East Center
+          { col: 6, row: 2, timer: 16.0, radius: 2, zoneId: "N", color: "#a78bfa", label: "N" }, // #1 URGENT
+          { col: 5, row: 5, timer: 20.0, radius: 2, zoneId: "S", color: "#34d399", label: "S" }, // #2 South vault
+          { col: 2, row: 2, timer: 24.0, radius: 2, zoneId: "W", color: "#38bdf8", label: "W" }, // #3 NW corner turn
+          { col: 9, row: 5, timer: 28.0, radius: 2, zoneId: "E", color: "#f59e0b", label: "E" }, // #4 SE corner turn
+          { col: 4, row: 4, timer: 32.0, radius: 2, zoneId: "W", color: "#38bdf8", label: "W" }, // #5 Past West barrier
+          { col: 7, row: 4, timer: 36.0, radius: 2, zoneId: "E", color: "#f59e0b", label: "E" }, // #6 Past East barrier
+          { col: 5, row: 2, timer: 40.0, radius: 2, zoneId: "N", color: "#a78bfa", label: "N" }, // #7 Thread to N vault
         ],
       },
     ],
