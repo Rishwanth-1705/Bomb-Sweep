@@ -14,6 +14,11 @@
       this.dpr = 1;
 
       this.motes = this._createAmbientMotes(26);
+      this.shakeIntensity = 0;
+    }
+
+    addScreenShake(strength) {
+      this.shakeIntensity = Math.min(12, Math.max(this.shakeIntensity, strength));
     }
 
     resize(cssWidth, cssHeight) {
@@ -27,13 +32,31 @@
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    render({ grid, player, time, dt }) {
+    render({ grid, bombs, player, time, dt }) {
       const ctx = this.ctx;
       this._updateMotes(dt);
 
+      if (this.shakeIntensity > 0) {
+        this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 26);
+      }
+
       this._drawBackground(ctx, time);
+
+      ctx.save();
+      if (this.shakeIntensity > 0.1) {
+        const ox = (Math.random() - 0.5) * this.shakeIntensity * 2;
+        const oy = (Math.random() - 0.5) * this.shakeIntensity * 2;
+        ctx.translate(ox, oy);
+      }
+
       grid.render(ctx, player.col, player.row, time);
+      if (bombs) {
+        bombs.render(ctx, grid, time);
+      }
       player.render(ctx, grid, time);
+
+      ctx.restore();
+
       this._drawVignette(ctx);
     }
 

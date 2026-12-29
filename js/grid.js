@@ -12,6 +12,7 @@
       this.rows = rows;
       this.tiles = [];
       this.collisionFlashes = [];
+      this.wallFlashes = [];
       this.metrics = {
         cellSize: 56,
         originX: 0,
@@ -22,21 +23,28 @@
       this.resetTiles();
     }
 
-    resetTiles(wallCoords = []) {
+    resetTiles(wallCoords = [], crateCoords = []) {
       const wallSet = new Set(wallCoords.map(([c, r]) => `${c},${r}`));
+      const crateSet = new Set(crateCoords.map(([c, r]) => `${c},${r}`));
       this.tiles = [];
       this.collisionFlashes = [];
+      this.wallFlashes = [];
 
       for (let row = 0; row < this.rows; row++) {
         const rowData = [];
         for (let col = 0; col < this.cols; col++) {
-          const isWall = wallSet.has(`${col},${row}`);
+          const key = `${col},${row}`;
+          let type = "floor";
+          if (wallSet.has(key)) type = "wall";
+          else if (crateSet.has(key)) type = "crate";
+
           rowData.push({
             col,
             row,
-            type: isWall ? "wall" : "floor",
+            type,
             visited: false,
-            state: "idle", // Expandable hook for future tile states
+            scorched: 0, // Persistent charred blast mark intensity [0..1]
+            state: "idle",
           });
         }
         this.tiles.push(rowData);
@@ -52,20 +60,59 @@
       return Boolean(tile && tile.type === "wall");
     }
 
-    isWalkable(col, row) {
-      return this.inBounds(col, row) && !this.isWall(col, row);
+    isCrate(col, row) {
+      const tile = this.getTile(col, row);
+      return Boolean(tile && tile.type === "crate");
+    }
+
+    isWalkable(col, row, bombManager = null) {
+      if (!this.inBounds(col, row)) return false;
+      if (this.isWall(col, row) || this.isCrate(col, row)) return false;
+      if (bombManager && bombManager.hasBombAt(col, row)) return false;
+      return true;
+    }
+
+    destroyCrate(col, row) {
+      const tile = this.getTile(col, row);
+      if (!tile || tile.type !== "crate") return false;
+      tile.type = "floor";
+      tile.scorched = Math.min(1, tile.scorched + 0.45);
+      return true;
+    }
+
+    scorchTile(col, row, amount) {
+      const tile = this.getTile(col, row);
+      if (!tile || tile.type !== "floor") return;
+      tile.scorched = Math.min(1, tile.scorched + amount);
+    }
+
+    triggerWallHeatFlash(col, row) {
+      if (!this.isWall(col, row)) return;
+      const existing = this.wallFlashes.find((f) => f.col === col && f.row === row);
+      if (existing) {
+        existing.age = 0;
+        return;
+      }
+      this.wallFlashes.push({ col, row, age: 0, duration: 0.3 });
     }
 
     /**
      * Checks whether moving to (targetCol, targetRow) is allowed.
-     * Returns structured collision info so player and renderer can respond cleanly.
+     * Blocks outer boundaries, solid walls, destructible crates, and immovable bombs.
      */
-    checkMove(targetCol, targetRow) {
+    checkMove(targetCol, targetRow, bombManager = null) {
       if (!this.inBounds(targetCol, targetRow)) {
         return { allowed: false, reason: "boundary", col: targetCol, row: targetRow };
       }
       if (this.isWall(targetCol, targetRow)) {
         return { allowed: false, reason: "wall", col: targetCol, row: targetRow };
+      }
+      if (this.isCrate(targetCol, targetRow)) {
+        return { allowed: false, reason: "crate", col: targetCol, row: targetRow };
+      }
+      if (bombManager && bombManager.hasBombAt(targetCol, targetRow)) {
+        // Bombs act as solid immovable obstacles (pushing intentionally not implemented yet).
+        return { allowed: false, reason: "bomb", col: targetCol, row: targetRow };
       }
       return { allowed: true, reason: null, col: targetCol, row: targetRow };
     }
@@ -97,6 +144,14 @@
         flash.age += dt;
         if (flash.age >= flash.duration) {
           this.collisionFlashes.splice(i, 1);
+        }
+      }
+
+      for (let i = this.wallFlashes.length - 1; i >= 0; i--) {
+        const wf = this.wallFlashes[i];
+        wf.age += dt;
+        if (wf.age >= wf.duration) {
+          this.wallFlashes.splice(i, 1);
         }
       }
     }
@@ -208,15 +263,32 @@
           const isCheckerA = (col + row) % 2 === 0;
           const isActive = col === activeCol && row === activeRow;
 
-          // Tile base fill (floor vs interior tactical wall)
+          // Tile base fill (floor vs interior wall vs destructible crate)
           if (tile.type === "wall") {
             this._drawWallTile(ctx, x, y, size, radius, colors, cellSize);
+            continue;
+          }
+          if (tile.type === "crate") {
+            this._drawCrateTile(ctx, x, y, size, radius, colors, cellSize);
             continue;
           }
 
           ctx.fillStyle = isCheckerA ? colors.tileA : colors.tileB;
           this._roundRect(ctx, x, y, size, size, radius);
           ctx.fill();
+
+          // Persistent scorched crater mark left by past explosions
+          if (tile.scorched > 0) {
+            const cx = x + size / 2;
+            const cy = y + size / 2;
+            const scorchGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, size * 0.56);
+            scorchGrad.addColorStop(0, `rgba(10, 10, 9, ${(tile.scorched * 0.72).toFixed(3)})`);
+            scorchGrad.addColorStop(0.55, `rgba(26, 20, 16, ${(tile.scorched * 0.44).toFixed(3)})`);
+            scorchGrad.addColorStop(1, "rgba(26, 20, 16, 0)");
+            ctx.fillStyle = scorchGrad;
+            this._roundRect(ctx, x, y, size, size, radius);
+            ctx.fill();
+          }
 
           // Subtle top bevel highlight
           ctx.fillStyle = colors.tileHighlight;
@@ -260,7 +332,8 @@
         }
       }
 
-      // Render collision feedback flashes along blocked wall/boundary edges
+      // Render collision feedback flashes along blocked edges and heat flashes on walls hit by blasts
+      this._renderWallHeatFlashes(ctx, colors);
       this._renderCollisionFlashes(ctx, colors);
 
       // Outer engraved coordinate labels (A..L and 1..8)
@@ -355,6 +428,91 @@
       ctx.stroke();
     }
 
+    _drawCrateTile(ctx, x, y, size, radius, colors, cellSize) {
+      const depth = Math.max(4, Math.floor(cellSize * 0.11));
+      const topH = size - depth;
+
+      // Ground drop shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
+      this._roundRect(ctx, x + 1, y + 3, size, size, radius);
+      ctx.fill();
+
+      // Lower crate side skirt
+      ctx.fillStyle = colors.crateSide;
+      this._roundRect(ctx, x, y, size, size, radius);
+      ctx.fill();
+
+      // Crate top face
+      ctx.fillStyle = colors.crateTop;
+      this._roundRect(ctx, x, y, size, topH, radius);
+      ctx.fill();
+
+      // Top bevel highlight
+      ctx.fillStyle = colors.crateTopHighlight;
+      ctx.fillRect(x + radius, y + 1, Math.max(0, size - radius * 2), 2);
+
+      // Diagonal wooden X-brace framing
+      const pad = Math.max(5, Math.floor(size * 0.16));
+      ctx.save();
+      ctx.strokeStyle = colors.crateBrace;
+      ctx.lineWidth = Math.max(2, Math.floor(size * 0.07));
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x + pad, y + pad);
+      ctx.lineTo(x + size - pad, y + topH - pad);
+      ctx.moveTo(x + size - pad, y + pad);
+      ctx.lineTo(x + pad, y + topH - pad);
+      ctx.stroke();
+
+      // Inner plank border
+      ctx.strokeStyle = "rgba(38, 24, 12, 0.55)";
+      ctx.lineWidth = 1.25;
+      this._roundRect(ctx, x + pad - 2, y + pad - 2, size - (pad - 2) * 2, topH - (pad - 2) * 2, 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Small iron corner studs
+      const off = Math.max(4, Math.floor(size * 0.11));
+      ctx.fillStyle = "rgba(218, 206, 184, 0.45)";
+      for (const [rx, ry] of [
+        [x + off, y + off],
+        [x + size - off, y + off],
+        [x + off, y + topH - off],
+        [x + size - off, y + topH - off],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(rx, ry, Math.max(1.1, cellSize * 0.025), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Outer outline
+      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = colors.crateEdge;
+      this._roundRect(ctx, x + 0.5, y + 0.5, size - 1, size - 1, radius);
+      ctx.stroke();
+    }
+
+    _renderWallHeatFlashes(ctx, colors) {
+      if (this.wallFlashes.length === 0) return;
+
+      const { cellSize, originX, originY } = this.metrics;
+      const gap = BombSweep.Config.GRID.tileGap;
+      const size = cellSize - gap;
+
+      ctx.save();
+      for (const wf of this.wallFlashes) {
+        const progress = Math.min(1, wf.age / wf.duration);
+        const alpha = (1 - progress) * 0.55;
+        const x = originX + wf.col * cellSize + gap / 2;
+        const y = originY + wf.row * cellSize + gap / 2;
+        ctx.fillStyle = colors.collisionFlash;
+        ctx.globalAlpha = alpha;
+        this._roundRect(ctx, x, y, size, size, BombSweep.Config.GRID.tileRadius);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     _renderCollisionFlashes(ctx, colors) {
       if (this.collisionFlashes.length === 0) return;
 
@@ -390,11 +548,11 @@
         }
         ctx.stroke();
 
-        // Highlight the blocked interior wall tile subtly if colliding with one
-        if (f.reason === "wall") {
+        // Highlight blocked interior wall, crate, or bomb tile subtly
+        if (f.reason === "wall" || f.reason === "crate" || f.reason === "bomb") {
           const wx = originX + (f.fromCol + f.dx) * cellSize + gap / 2;
           const wy = originY + (f.fromRow + f.dy) * cellSize + gap / 2;
-          ctx.globalAlpha = alpha * 0.32;
+          ctx.globalAlpha = alpha * 0.28;
           ctx.fillStyle = colors.collisionFlash;
           this._roundRect(ctx, wx, wy, size, size, BombSweep.Config.GRID.tileRadius);
           ctx.fill();

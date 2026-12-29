@@ -13,6 +13,7 @@
 
       const gridCfg = BombSweep.Config.GRID;
       this.grid = new BombSweep.Grid(gridCfg.cols, gridCfg.rows);
+      this.bombs = new BombSweep.BombManager();
       this.player = new BombSweep.Player(
         Math.floor(gridCfg.cols / 2) - 1,
         Math.floor(gridCfg.rows / 2)
@@ -84,9 +85,11 @@
       this.score = 0;
       this.elapsedSeconds = 0;
       this.level = levelCfg.level;
-      this.bombsRemaining = levelCfg.bombsRemaining;
 
-      this.grid.resetTiles(levelCfg.walls || []);
+      this.grid.resetTiles(levelCfg.walls || [], levelCfg.crates || []);
+      this.bombs.spawnFromLevel(levelCfg.bombs || [], this.grid);
+      this.bombsRemaining = this.bombs.getActiveCount();
+
       this.player.reset(spawn.col, spawn.row);
       this.grid.markVisited(spawn.col, spawn.row);
     }
@@ -94,7 +97,7 @@
     _handleMove(dx, dy, dir, isFreshTap = false) {
       if (this.state !== BombSweep.GameState.PLAYING) return;
 
-      const result = this.player.tryMove(dx, dy, dir, this.grid, isFreshTap);
+      const result = this.player.tryMove(dx, dy, dir, this.grid, isFreshTap, this.bombs);
 
       // Buffer fresh directional taps pressed mid-step for crisp cornering
       if (result.busy && isFreshTap) {
@@ -168,10 +171,30 @@
       }
 
       this.grid.update(dt);
+      this.bombs.update(dt, this.grid, {
+        tickTimers: this.state === BombSweep.GameState.PLAYING,
+        playerPos: this.player.getGridPosition(),
+        callbacks: {
+          onCrateDestroyed: () => {
+            this.score += BombSweep.Config.SCORE.crateDestroyed;
+          },
+          onPlayerBlastHit: () => {
+            this.player.triggerHitFlash();
+          },
+          onScreenShake: (strength) => {
+            this.renderer.addScreenShake(strength);
+          },
+          onBombDetonated: () => {
+            this.bombsRemaining = this.bombs.getActiveCount();
+            this._syncHud();
+          },
+        },
+      });
       this.player.update(dt);
 
       this.renderer.render({
         grid: this.grid,
+        bombs: this.bombs,
         player: this.player,
         time: this._totalTime,
         dt,

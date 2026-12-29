@@ -39,8 +39,13 @@
       this.bumpElapsed = 0;
       this.isBumping = false;
       this.bumpCooldown = 0;
+      this.hitFlashTimer = 0;
 
       this.particles = [];
+    }
+
+    triggerHitFlash() {
+      this.hitFlashTimer = BombSweep.Config.PLAYER.hitFlashDuration;
     }
 
     getGridPosition() {
@@ -62,6 +67,7 @@
       this.isBumping = false;
       this.bumpElapsed = 0;
       this.bumpCooldown = 0;
+      this.hitFlashTimer = 0;
       this.particles.length = 0;
     }
 
@@ -69,7 +75,7 @@
      * Attempts to move one grid cell in direction (dx, dy).
      * Returns { moved, busy, reason, col, row }.
      */
-    tryMove(dx, dy, dir, grid, isFreshTap = false) {
+    tryMove(dx, dy, dir, grid, isFreshTap = false, bombManager = null) {
       if (dir) this.facing = dir;
 
       if (this.isMoving) {
@@ -78,7 +84,7 @@
 
       const targetCol = this.col + dx;
       const targetRow = this.row + dy;
-      const check = grid.checkMove(targetCol, targetRow);
+      const check = grid.checkMove(targetCol, targetRow, bombManager);
 
       if (!check.allowed) {
         // Trigger bump & sparks immediately on fresh tap, or gently pulse while held
@@ -134,6 +140,9 @@
 
       if (this.bumpCooldown > 0) {
         this.bumpCooldown = Math.max(0, this.bumpCooldown - dt);
+      }
+      if (this.hitFlashTimer > 0) {
+        this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
       }
 
       if (this.isMoving) {
@@ -371,6 +380,20 @@
 
       // Render crisp impact sparks above player on wall collisions
       this._renderParticles(ctx, grid, "spark", colors.collisionFlash);
+
+      // Brief visual hit flicker when caught inside a bomb blast wave
+      if (this.hitFlashTimer > 0) {
+        const flashPulse = Math.sin(this.hitFlashTimer * 36) > 0;
+        const alpha = Math.min(1, this.hitFlashTimer / BombSweep.Config.PLAYER.hitFlashDuration);
+        ctx.save();
+        ctx.strokeStyle = flashPulse ? "#ffe0a3" : colors.bombDanger;
+        ctx.lineWidth = 3;
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.beginPath();
+        ctx.arc(x, y - stepBob, scale * 1.15, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     _spawnStepDust(col, row, dx, dy) {

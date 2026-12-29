@@ -28,6 +28,21 @@
       inputBufferWindow: 0.18, // Seconds to hold a buffered direction turn before expiring
       bumpDuration: 0.18,      // Visual squash/nudge feedback when colliding with a wall
       bumpDistanceRatio: 0.18, // Fraction of cell size for wall collision nudge
+      hitFlashDuration: 0.55,  // Visual flicker when caught in a blast wave
+    },
+
+    BOMB: {
+      defaultTimer: 6.0,       // Default countdown seconds
+      defaultRadius: 2,        // Cardinal blast reach in tiles
+      chainTriggerDelay: 0.18, // Delay before a chain-hit bomb detonates
+      explosionDuration: 0.46, // Seconds blast flames stay visible
+      warnThreshold: 3.0,      // Seconds left when blinking accelerates to amber/orange
+      criticalThreshold: 1.5,  // Seconds left when rapid urgent red blink begins
+      scorchPerBlast: 0.55,    // Persistent floor scorch opacity added per blast
+    },
+
+    SCORE: {
+      crateDestroyed: 100,     // Points awarded when a bomb shatters a destructible crate
     },
 
     LEVELS: [
@@ -35,9 +50,7 @@
         level: 1,
         name: "SECTOR 01",
         spawn: { col: 5, row: 4 },
-        // Placeholder counter only — bomb spawning/mechanics are intentionally not implemented yet.
-        bombsRemaining: 0,
-        // Symmetric interior tactical wall barriers [col, row] for movement collision testing.
+        // Symmetric interior tactical wall barriers [col, row]. Solid walls stop blasts.
         walls: [
           [2, 1], [3, 1],
           [8, 1], [9, 1],
@@ -47,6 +60,24 @@
           [3, 5], [4, 5],
           [7, 5], [8, 5],
           [2, 6], [9, 6],
+        ],
+        // Destructible supply crates [col, row] that shatter on blast impact.
+        crates: [
+          [1, 0],
+          [4, 1],
+          [8, 3],
+          [5, 6],
+          [6, 6],
+          [11, 6],
+        ],
+        // Staggered timer bombs placed across the map (immovable; pushing not yet implemented).
+        bombs: [
+          { col: 1, row: 2, timer: 5.0, radius: 2 },
+          { col: 4, row: 2, timer: 6.5, radius: 2 },
+          { col: 10, row: 6, timer: 7.5, radius: 2 },
+          { col: 8, row: 2, timer: 8.5, radius: 2 },
+          { col: 6, row: 5, timer: 10.0, radius: 2 },
+          { col: 5, row: 5, timer: 12.5, radius: 2 }, // Chain-reacts from [6, 5]
         ],
       },
     ],
@@ -70,6 +101,15 @@
       wallSide: "#2a3330",
       wallEdge: "#181f1d",
       wallHazard: "#f2a93b",
+      crateTop: "#8b643b",
+      crateTopHighlight: "#aa7e4c",
+      crateSide: "#563b21",
+      crateEdge: "#2b1c0e",
+      crateBrace: "#6e4d2b",
+      bombBody: "#25292d",
+      bombHighlight: "#495259",
+      bombBand: "#f2a93b",
+      bombDanger: "#ff4f3a",
       collisionFlash: "#ff7a45",
       coordText: "rgba(176, 192, 185, 0.62)",
       amber: "#f2a93b",
