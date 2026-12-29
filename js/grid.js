@@ -11,6 +11,7 @@
       this.cols = cols;
       this.rows = rows;
       this.tiles = [];
+      this.collisionFlashes = [];
       this.metrics = {
         cellSize: 56,
         originX: 0,
@@ -21,14 +22,19 @@
       this.resetTiles();
     }
 
-    resetTiles() {
+    resetTiles(wallCoords = []) {
+      const wallSet = new Set(wallCoords.map(([c, r]) => `${c},${r}`));
       this.tiles = [];
+      this.collisionFlashes = [];
+
       for (let row = 0; row < this.rows; row++) {
         const rowData = [];
         for (let col = 0; col < this.cols; col++) {
+          const isWall = wallSet.has(`${col},${row}`);
           rowData.push({
             col,
             row,
+            type: isWall ? "wall" : "floor",
             visited: false,
             state: "idle", // Expandable hook for future tile states
           });
@@ -41,6 +47,60 @@
       return col >= 0 && col < this.cols && row >= 0 && row < this.rows;
     }
 
+    isWall(col, row) {
+      const tile = this.getTile(col, row);
+      return Boolean(tile && tile.type === "wall");
+    }
+
+    isWalkable(col, row) {
+      return this.inBounds(col, row) && !this.isWall(col, row);
+    }
+
+    /**
+     * Checks whether moving to (targetCol, targetRow) is allowed.
+     * Returns structured collision info so player and renderer can respond cleanly.
+     */
+    checkMove(targetCol, targetRow) {
+      if (!this.inBounds(targetCol, targetRow)) {
+        return { allowed: false, reason: "boundary", col: targetCol, row: targetRow };
+      }
+      if (this.isWall(targetCol, targetRow)) {
+        return { allowed: false, reason: "wall", col: targetCol, row: targetRow };
+      }
+      return { allowed: true, reason: null, col: targetCol, row: targetRow };
+    }
+
+    triggerCollisionFlash(fromCol, fromRow, dx, dy, reason) {
+      // Avoid flooding flashes if the player holds against the same wall
+      const existing = this.collisionFlashes.find(
+        (f) => f.fromCol === fromCol && f.fromRow === fromRow && f.dx === dx && f.dy === dy
+      );
+      if (existing) {
+        existing.age = 0;
+        existing.reason = reason;
+        return;
+      }
+      this.collisionFlashes.push({
+        fromCol,
+        fromRow,
+        dx,
+        dy,
+        reason,
+        age: 0,
+        duration: 0.24,
+      });
+    }
+
+    update(dt) {
+      for (let i = this.collisionFlashes.length - 1; i >= 0; i--) {
+        const flash = this.collisionFlashes[i];
+        flash.age += dt;
+        if (flash.age >= flash.duration) {
+          this.collisionFlashes.splice(i, 1);
+        }
+      }
+    }
+
     getTile(col, row) {
       if (!this.inBounds(col, row)) return null;
       return this.tiles[row][col];
@@ -48,7 +108,7 @@
 
     markVisited(col, row) {
       const tile = this.getTile(col, row);
-      if (tile) tile.visited = true;
+      if (tile && tile.type === "floor") tile.visited = true;
     }
 
     getSectorLabel(col, row) {
@@ -148,7 +208,12 @@
           const isCheckerA = (col + row) % 2 === 0;
           const isActive = col === activeCol && row === activeRow;
 
-          // Tile base fill
+          // Tile base fill (floor vs interior tactical wall)
+          if (tile.type === "wall") {
+            this._drawWallTile(ctx, x, y, size, radius, colors, cellSize);
+            continue;
+          }
+
           ctx.fillStyle = isCheckerA ? colors.tileA : colors.tileB;
           this._roundRect(ctx, x, y, size, size, radius);
           ctx.fill();
@@ -195,6 +260,9 @@
         }
       }
 
+      // Render collision feedback flashes along blocked wall/boundary edges
+      this._renderCollisionFlashes(ctx, colors);
+
       // Outer engraved coordinate labels (A..L and 1..8)
       const fontSize = Math.max(10, Math.min(12, Math.floor(cellSize * 0.21)));
       ctx.font = `600 ${fontSize}px "JetBrains Mono", Consolas, monospace`;
@@ -213,6 +281,125 @@
         ctx.fillText(String(row + 1), originX - framePad - 10, cy);
       }
 
+      ctx.restore();
+    }
+
+    _drawWallTile(ctx, x, y, size, radius, colors, cellSize) {
+      const depth = Math.max(4, Math.floor(cellSize * 0.13));
+
+      // Contact shadow cast onto floor tray
+      ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
+      this._roundRect(ctx, x + 1, y + 3, size, size, radius);
+      ctx.fill();
+
+      // Lower front wall skirt (gives crisp top-down 2.5D thickness)
+      ctx.fillStyle = colors.wallSide;
+      this._roundRect(ctx, x, y, size, size, radius);
+      ctx.fill();
+
+      // Raised armored top surface
+      const topH = size - depth;
+      ctx.fillStyle = colors.wallTop;
+      this._roundRect(ctx, x, y, size, topH, radius);
+      ctx.fill();
+
+      // Top highlight edge bevel
+      ctx.fillStyle = colors.wallTopHighlight;
+      ctx.fillRect(x + radius, y + 1, Math.max(0, size - radius * 2), 2);
+
+      // Inner recessed panel frame
+      const inset = Math.max(4, Math.floor(size * 0.14));
+      if (topH - inset * 2 > 6) {
+        ctx.strokeStyle = "rgba(16, 22, 20, 0.42)";
+        ctx.lineWidth = 1;
+        this._roundRect(ctx, x + inset, y + inset, size - inset * 2, topH - inset * 2, 2);
+        ctx.stroke();
+
+        // Subtle diagonal hazard stripe accent on bunker wall
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x + inset + 2, y + inset + 2, size - (inset + 2) * 2, topH - (inset + 2) * 2);
+        ctx.clip();
+        ctx.strokeStyle = "rgba(242, 169, 59, 0.22)";
+        ctx.lineWidth = Math.max(2, Math.floor(size * 0.06));
+        const diag = size * 0.42;
+        ctx.beginPath();
+        ctx.moveTo(x - 4, y + diag);
+        ctx.lineTo(x + diag, y - 4);
+        ctx.moveTo(x + size - diag, y + topH + 4);
+        ctx.lineTo(x + size + 4, y + topH - diag);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Corner rivets
+      const rivetR = Math.max(1.2, cellSize * 0.03);
+      const rivetOff = Math.max(4, Math.floor(size * 0.11));
+      ctx.fillStyle = "rgba(235, 228, 212, 0.35)";
+      const rivets = [
+        [x + rivetOff, y + rivetOff],
+        [x + size - rivetOff, y + rivetOff],
+        [x + rivetOff, y + topH - rivetOff],
+        [x + size - rivetOff, y + topH - rivetOff],
+      ];
+      for (const [rx, ry] of rivets) {
+        ctx.beginPath();
+        ctx.arc(rx, ry, rivetR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Crisp outline border
+      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = colors.wallEdge;
+      this._roundRect(ctx, x + 0.5, y + 0.5, size - 1, size - 1, radius);
+      ctx.stroke();
+    }
+
+    _renderCollisionFlashes(ctx, colors) {
+      if (this.collisionFlashes.length === 0) return;
+
+      const { cellSize, originX, originY } = this.metrics;
+      const gap = BombSweep.Config.GRID.tileGap;
+
+      ctx.save();
+      for (const f of this.collisionFlashes) {
+        const progress = Math.min(1, f.age / f.duration);
+        const alpha = (1 - progress) * 0.9;
+        const x = originX + f.fromCol * cellSize + gap / 2;
+        const y = originY + f.fromRow * cellSize + gap / 2;
+        const size = cellSize - gap;
+
+        ctx.strokeStyle = colors.collisionFlash;
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = Math.max(2.5, 4.5 - progress * 2.5);
+        ctx.lineCap = "round";
+
+        ctx.beginPath();
+        if (f.dx === 1) {
+          ctx.moveTo(x + size, y + 3);
+          ctx.lineTo(x + size, y + size - 3);
+        } else if (f.dx === -1) {
+          ctx.moveTo(x, y + 3);
+          ctx.lineTo(x, y + size - 3);
+        } else if (f.dy === 1) {
+          ctx.moveTo(x + 3, y + size);
+          ctx.lineTo(x + size - 3, y + size);
+        } else if (f.dy === -1) {
+          ctx.moveTo(x + 3, y);
+          ctx.lineTo(x + size - 3, y);
+        }
+        ctx.stroke();
+
+        // Highlight the blocked interior wall tile subtly if colliding with one
+        if (f.reason === "wall") {
+          const wx = originX + (f.fromCol + f.dx) * cellSize + gap / 2;
+          const wy = originY + (f.fromRow + f.dy) * cellSize + gap / 2;
+          ctx.globalAlpha = alpha * 0.32;
+          ctx.fillStyle = colors.collisionFlash;
+          this._roundRect(ctx, wx, wy, size, size, BombSweep.Config.GRID.tileRadius);
+          ctx.fill();
+        }
+      }
       ctx.restore();
     }
 

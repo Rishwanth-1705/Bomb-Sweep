@@ -23,19 +23,31 @@
     },
 
     PLAYER: {
-      moveDuration: 0.14,      // Seconds to ease smoothly between adjacent tiles
-      initialRepeatDelay: 0.19,// Delay before holding a key starts auto-stepping
-      repeatInterval: 0.135,   // Interval between steps while a key is held
-      bumpDuration: 0.16,      // Visual nudge feedback when bumping grid bounds
-      bumpDistanceRatio: 0.16, // Fraction of cell size for wall bump nudge
+      moveDuration: 0.13,      // Seconds to ease smoothly between adjacent tiles
+      turnSpeed: 22,           // Smooth rotation speed (rad/s) for facing turns
+      inputBufferWindow: 0.18, // Seconds to hold a buffered direction turn before expiring
+      bumpDuration: 0.18,      // Visual squash/nudge feedback when colliding with a wall
+      bumpDistanceRatio: 0.18, // Fraction of cell size for wall collision nudge
     },
 
     LEVELS: [
       {
         level: 1,
         name: "SECTOR 01",
+        spawn: { col: 5, row: 4 },
         // Placeholder counter only — bomb spawning/mechanics are intentionally not implemented yet.
         bombsRemaining: 0,
+        // Symmetric interior tactical wall barriers [col, row] for movement collision testing.
+        walls: [
+          [2, 1], [3, 1],
+          [8, 1], [9, 1],
+          [2, 2], [9, 2],
+          [5, 2], [6, 2],
+          [1, 4], [10, 4],
+          [3, 5], [4, 5],
+          [7, 5], [8, 5],
+          [2, 6], [9, 6],
+        ],
       },
     ],
 
@@ -53,6 +65,12 @@
       tileStroke: "rgba(16, 22, 20, 0.55)",
       tileActiveFill: "rgba(242, 169, 59, 0.14)",
       tileActiveStroke: "rgba(242, 169, 59, 0.72)",
+      wallTop: "#495752",
+      wallTopHighlight: "#5c6d67",
+      wallSide: "#2a3330",
+      wallEdge: "#181f1d",
+      wallHazard: "#f2a93b",
+      collisionFlash: "#ff7a45",
       coordText: "rgba(176, 192, 185, 0.62)",
       amber: "#f2a93b",
       amberBright: "#ffd17c",

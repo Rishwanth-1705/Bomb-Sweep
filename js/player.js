@@ -1,6 +1,7 @@
 /**
  * BOMB SWEEP — Player Entity & Renderer
- * Smooth grid-interpolated movement, facing rotation, wall-bump feedback, and step dust.
+ * Grid-based positioning, smooth eased movement, smooth facing turns, wall collision
+ * detection with squash/impact feedback, alternating footstep stride, and dust/spark particles.
  */
 (function (root) {
   const BombSweep = (root.BombSweep = root.BombSweep || {});
@@ -11,6 +12,12 @@
     left: Math.PI,
     up: -Math.PI / 2,
   };
+
+  function shortestAngleDelta(from, to) {
+    let diff = (to - from + Math.PI) % (Math.PI * 2);
+    if (diff < 0) diff += Math.PI * 2;
+    return diff - Math.PI;
+  }
 
   class Player {
     constructor(startCol, startRow) {
@@ -25,11 +32,19 @@
       this.moveElapsed = 0;
 
       this.facing = "down";
+      this.renderAngle = DIR_ANGLES.down;
+      this.stepSide = 1; // Alternates -1 / +1 each step for stride animation
+
       this.bumpDir = { dx: 0, dy: 0 };
       this.bumpElapsed = 0;
       this.isBumping = false;
+      this.bumpCooldown = 0;
 
       this.particles = [];
+    }
+
+    getGridPosition() {
+      return { col: this.col, row: this.row };
     }
 
     reset(col, row) {
@@ -42,48 +57,90 @@
       this.isMoving = false;
       this.moveElapsed = 0;
       this.facing = "down";
+      this.renderAngle = DIR_ANGLES.down;
+      this.stepSide = 1;
       this.isBumping = false;
       this.bumpElapsed = 0;
+      this.bumpCooldown = 0;
       this.particles.length = 0;
     }
 
-    tryMove(dx, dy, dir, grid) {
+    /**
+     * Attempts to move one grid cell in direction (dx, dy).
+     * Returns { moved, busy, reason, col, row }.
+     */
+    tryMove(dx, dy, dir, grid, isFreshTap = false) {
       if (dir) this.facing = dir;
 
-      // Ignore new step while still mid-tween beyond the early commit window
-      if (this.isMoving && this.moveElapsed < BombSweep.Config.PLAYER.moveDuration * 0.55) {
-        return false;
+      if (this.isMoving) {
+        return { moved: false, busy: true, reason: "moving", col: this.col, row: this.row };
       }
 
       const targetCol = this.col + dx;
       const targetRow = this.row + dy;
+      const check = grid.checkMove(targetCol, targetRow);
 
-      if (!grid.inBounds(targetCol, targetRow)) {
-        this.bumpDir = { dx, dy };
-        this.bumpElapsed = 0;
-        this.isBumping = true;
-        return false;
+      if (!check.allowed) {
+        // Trigger bump & sparks immediately on fresh tap, or gently pulse while held
+        if (isFreshTap || this.bumpCooldown <= 0) {
+          this.bumpDir = { dx, dy };
+          this.bumpElapsed = 0;
+          this.isBumping = true;
+          this.bumpCooldown = 0.28;
+          this._spawnCollisionSparks(this.col, this.row, dx, dy);
+          grid.triggerCollisionFlash(this.col, this.row, dx, dy, check.reason);
+        }
+        return {
+          moved: false,
+          busy: false,
+          reason: check.reason,
+          col: targetCol,
+          row: targetRow,
+        };
       }
 
-      // Start smooth step from current visual coordinates to target grid cell
+      // Valid move: commit integer grid position immediately and interpolate smoothly
       this.fromCol = this.renderCol;
       this.fromRow = this.renderRow;
       this.col = targetCol;
       this.row = targetRow;
       this.moveElapsed = 0;
       this.isMoving = true;
+      this.stepSide *= -1;
+      this.bumpCooldown = 0;
 
       this._spawnStepDust(this.fromCol, this.fromRow, dx, dy);
-      return true;
+      return {
+        moved: true,
+        busy: false,
+        reason: null,
+        col: this.col,
+        row: this.row,
+      };
     }
 
+    /**
+     * Advances animations and particles. Returns true on the exact frame a step completes.
+     */
     update(dt) {
       const cfg = BombSweep.Config.PLAYER;
+      let stepCompleted = false;
+
+      // Smooth facing rotation toward target direction
+      const targetAngle = DIR_ANGLES[this.facing] ?? DIR_ANGLES.down;
+      const delta = shortestAngleDelta(this.renderAngle, targetAngle);
+      const blend = 1 - Math.exp(-cfg.turnSpeed * dt);
+      this.renderAngle += delta * blend;
+
+      if (this.bumpCooldown > 0) {
+        this.bumpCooldown = Math.max(0, this.bumpCooldown - dt);
+      }
 
       if (this.isMoving) {
         this.moveElapsed += dt;
         const t = Math.min(1, this.moveElapsed / cfg.moveDuration);
-        const eased = 1 - Math.pow(1 - t, 3); // Cubic ease-out
+        // Smooth cubic ease-out for snappy yet silky grid stepping
+        const eased = 1 - Math.pow(1 - t, 3);
 
         this.renderCol = this.fromCol + (this.col - this.fromCol) * eased;
         this.renderRow = this.fromRow + (this.row - this.fromRow) * eased;
@@ -92,6 +149,7 @@
           this.renderCol = this.col;
           this.renderRow = this.row;
           this.isMoving = false;
+          stepCompleted = true;
         }
       }
 
@@ -102,7 +160,7 @@
         }
       }
 
-      // Update dust puffs
+      // Update dust and collision spark particles
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
         p.age += dt;
@@ -112,49 +170,66 @@
         }
         p.col += p.vx * dt;
         p.row += p.vy * dt;
+        p.vx *= 0.92;
+        p.vy *= 0.92;
       }
+
+      return stepCompleted;
     }
 
     render(ctx, grid, time) {
       const { cellSize } = grid.metrics;
+      const cfg = BombSweep.Config.PLAYER;
       const colors = BombSweep.Config.COLORS;
 
-      // Render step dust behind player
-      this._renderDust(ctx, grid, colors.dust);
+      // Render dust puffs behind player
+      this._renderParticles(ctx, grid, "dust", colors.dust);
 
       const center = grid.cellToWorldCenter(this.renderCol, this.renderRow);
       let x = center.x;
       let y = center.y;
 
-      // Subtle bounce when stepping or breathing when idle
-      const stepBob = this.isMoving
-        ? Math.sin(Math.min(1, this.moveElapsed / BombSweep.Config.PLAYER.moveDuration) * Math.PI) *
-          cellSize *
-          0.09
-        : Math.sin(time * 3.2) * cellSize * 0.02;
+      const moveT = this.isMoving ? Math.min(1, this.moveElapsed / cfg.moveDuration) : 0;
+      const stepArc = this.isMoving ? Math.sin(moveT * Math.PI) : 0;
 
-      // Wall bump nudge offset
+      // Vertical hop while moving, gentle breathing when idle
+      const stepBob = this.isMoving
+        ? stepArc * cellSize * 0.11
+        : Math.sin(time * 3.2) * cellSize * 0.022;
+
+      // Squash & stretch along movement direction for lively game feel
+      let scaleX = 1;
+      let scaleY = 1;
+      if (this.isMoving) {
+        scaleX = 1 + stepArc * 0.09;
+        scaleY = 1 - stepArc * 0.06;
+      }
+
+      // Wall collision nudge & brief impact compression
       if (this.isBumping) {
-        const progress = this.bumpElapsed / BombSweep.Config.PLAYER.bumpDuration;
-        const nudge =
-          Math.sin(progress * Math.PI) * cellSize * BombSweep.Config.PLAYER.bumpDistanceRatio;
+        const progress = Math.min(1, this.bumpElapsed / cfg.bumpDuration);
+        const wave = Math.sin(progress * Math.PI);
+        const nudge = wave * cellSize * cfg.bumpDistanceRatio;
         x += this.bumpDir.dx * nudge;
         y += this.bumpDir.dy * nudge;
+        scaleX = 1 - wave * 0.14;
+        scaleY = 1 + wave * 0.12;
       }
 
       const scale = cellSize * 0.34;
-      const angle = DIR_ANGLES[this.facing] ?? Math.PI / 2;
+      const strideOffset = this.isMoving ? stepArc * this.stepSide * scale * 0.34 : 0;
 
       ctx.save();
 
-      // Ground contact shadow
+      // Dynamic ground contact shadow (shrinks slightly at peak of hop)
+      const shadowScale = 1 - stepArc * 0.18;
       ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
       ctx.beginPath();
       ctx.ellipse(
         x,
-        y + scale * 0.62,
-        scale * (this.isMoving ? 0.8 : 0.9),
-        scale * 0.38,
+        y + scale * 0.64,
+        scale * 0.9 * shadowScale,
+        scale * 0.38 * shadowScale,
         0,
         0,
         Math.PI * 2
@@ -164,33 +239,75 @@
       // Soft directional sensor cone on floor in front of player
       ctx.save();
       ctx.translate(x, y);
-      ctx.rotate(angle);
-      const coneGrad = ctx.createLinearGradient(scale * 0.2, 0, scale * 1.45, 0);
-      coneGrad.addColorStop(0, "rgba(106, 209, 200, 0.16)");
+      ctx.rotate(this.renderAngle);
+      const coneGrad = ctx.createLinearGradient(scale * 0.2, 0, scale * 1.48, 0);
+      coneGrad.addColorStop(0, "rgba(106, 209, 200, 0.17)");
       coneGrad.addColorStop(1, "rgba(106, 209, 200, 0)");
       ctx.fillStyle = coneGrad;
       ctx.beginPath();
       ctx.moveTo(scale * 0.25, 0);
-      ctx.arc(scale * 0.25, 0, scale * 1.25, -0.45, 0.45);
+      ctx.arc(scale * 0.25, 0, scale * 1.28, -0.45, 0.45);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
 
-      // Translate player body upward by bob offset and rotate to facing direction
+      // Apply hop bob, facing rotation, and squash/stretch
       ctx.translate(x, y - stepBob);
-      ctx.rotate(angle);
+      ctx.rotate(this.renderAngle);
+      ctx.scale(scaleX, scaleY);
 
-      // Shoulder armor pads
-      ctx.fillStyle = colors.playerArmor;
-      ctx.strokeStyle = "#171d1b";
-      ctx.lineWidth = Math.max(1.5, scale * 0.08);
-      this._drawRoundedCapsule(ctx, -scale * 0.38, -scale * 0.95, scale * 0.72, scale * 1.9, scale * 0.32);
+      // Alternating stride boots peeking out beneath shoulder armor while moving
+      ctx.fillStyle = "#222b28";
+      ctx.strokeStyle = "#121715";
+      ctx.lineWidth = Math.max(1.2, scale * 0.06);
+      this._drawRoundedCapsule(
+        ctx,
+        -scale * 0.2 + strideOffset,
+        -scale * 0.78,
+        scale * 0.52,
+        scale * 0.36,
+        scale * 0.14
+      );
       ctx.fill();
       ctx.stroke();
 
-      // Small backpack / battery pack on the rear
+      this._drawRoundedCapsule(
+        ctx,
+        -scale * 0.2 - strideOffset,
+        scale * 0.42,
+        scale * 0.52,
+        scale * 0.36,
+        scale * 0.14
+      );
+      ctx.fill();
+      ctx.stroke();
+
+      // Shoulder armor pads (subtle opposing sway on stride)
+      const sway = this.isMoving ? strideOffset * 0.18 : 0;
+      ctx.fillStyle = colors.playerArmor;
+      ctx.strokeStyle = "#171d1b";
+      ctx.lineWidth = Math.max(1.5, scale * 0.08);
+      this._drawRoundedCapsule(
+        ctx,
+        -scale * 0.38 + sway * 0.4,
+        -scale * 0.95,
+        scale * 0.72,
+        scale * 1.9,
+        scale * 0.32
+      );
+      ctx.fill();
+      ctx.stroke();
+
+      // Backpack / battery pack on rear
       ctx.fillStyle = "#35433e";
-      this._drawRoundedCapsule(ctx, -scale * 0.88, -scale * 0.56, scale * 0.48, scale * 1.12, scale * 0.18);
+      this._drawRoundedCapsule(
+        ctx,
+        -scale * 0.88,
+        -scale * 0.56,
+        scale * 0.48,
+        scale * 1.12,
+        scale * 0.18
+      );
       ctx.fill();
       ctx.stroke();
 
@@ -207,7 +324,14 @@
 
       // Helmet center ridge accent
       ctx.fillStyle = colors.playerTrim;
-      this._drawRoundedCapsule(ctx, -scale * 0.44, -scale * 0.14, scale * 0.66, scale * 0.28, scale * 0.12);
+      this._drawRoundedCapsule(
+        ctx,
+        -scale * 0.44,
+        -scale * 0.14,
+        scale * 0.66,
+        scale * 0.28,
+        scale * 0.12
+      );
       ctx.fill();
 
       // Visor recess
@@ -228,8 +352,8 @@
       ctx.fill();
       ctx.shadowBlur = 0;
 
-      // Tiny radar antenna bobbing gently on top-left rear
-      const tipX = -scale * 0.56;
+      // Tiny radar antenna gently bobbing on top-left rear
+      const tipX = -scale * 0.56 - (this.isMoving ? stepArc * scale * 0.08 : 0);
       const tipY = -scale * 0.58 + Math.sin(time * 6) * scale * 0.04;
       ctx.strokeStyle = "#d0cbc0";
       ctx.lineWidth = Math.max(1.2, scale * 0.07);
@@ -238,40 +362,66 @@
       ctx.lineTo(tipX, tipY);
       ctx.stroke();
 
-      ctx.fillStyle = colors.amber;
+      ctx.fillStyle = this.isBumping ? colors.collisionFlash : colors.amber;
       ctx.beginPath();
       ctx.arc(tipX, tipY, Math.max(2, scale * 0.14), 0, Math.PI * 2);
       ctx.fill();
 
       ctx.restore();
+
+      // Render crisp impact sparks above player on wall collisions
+      this._renderParticles(ctx, grid, "spark", colors.collisionFlash);
     }
 
     _spawnStepDust(col, row, dx, dy) {
       for (let i = 0; i < 4; i++) {
-        const spread = (Math.random() - 0.5) * 0.45;
+        const spread = (Math.random() - 0.5) * 0.48;
         this.particles.push({
+          kind: "dust",
           col: col - dx * 0.1 + (dy !== 0 ? spread * 0.6 : 0),
           row: row - dy * 0.1 + (dx !== 0 ? spread * 0.6 : 0),
-          vx: -dx * (0.4 + Math.random() * 0.4) + (dy !== 0 ? spread : 0),
-          vy: -dy * (0.4 + Math.random() * 0.4) + (dx !== 0 ? spread : 0),
+          vx: -dx * (0.45 + Math.random() * 0.45) + (dy !== 0 ? spread : 0),
+          vy: -dy * (0.45 + Math.random() * 0.45) + (dx !== 0 ? spread : 0),
           size: 0.06 + Math.random() * 0.05,
           age: 0,
-          life: 0.26 + Math.random() * 0.12,
+          life: 0.26 + Math.random() * 0.14,
         });
       }
     }
 
-    _renderDust(ctx, grid, color) {
+    _spawnCollisionSparks(col, row, dx, dy) {
+      for (let i = 0; i < 5; i++) {
+        const spread = (Math.random() - 0.5) * 0.7;
+        this.particles.push({
+          kind: "spark",
+          col: col + dx * 0.46 + (dy !== 0 ? spread * 0.25 : 0),
+          row: row + dy * 0.46 + (dx !== 0 ? spread * 0.25 : 0),
+          vx: -dx * (0.65 + Math.random() * 0.6) + (dy !== 0 ? spread * 1.4 : 0),
+          vy: -dy * (0.65 + Math.random() * 0.6) + (dx !== 0 ? spread * 1.4 : 0),
+          size: 0.045 + Math.random() * 0.03,
+          age: 0,
+          life: 0.18 + Math.random() * 0.09,
+        });
+      }
+    }
+
+    _renderParticles(ctx, grid, kind, color) {
       const { cellSize } = grid.metrics;
       ctx.save();
       for (const p of this.particles) {
+        if (p.kind !== kind) continue;
         const pos = grid.cellToWorldCenter(p.col, p.row);
-        const alpha = (1 - p.age / p.life) * 0.55;
-        const radius = cellSize * p.size * (1 + (p.age / p.life) * 0.7);
+        const progress = p.age / p.life;
+        const alpha = (1 - progress) * (kind === "spark" ? 0.92 : 0.55);
+        const radius =
+          kind === "spark"
+            ? cellSize * p.size * (1 - progress * 0.45)
+            : cellSize * p.size * (1 + progress * 0.75);
+
         ctx.fillStyle = color;
         ctx.globalAlpha = Math.max(0, alpha);
         ctx.beginPath();
-        ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
+        ctx.arc(pos.x, pos.y, Math.max(1, radius), 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();

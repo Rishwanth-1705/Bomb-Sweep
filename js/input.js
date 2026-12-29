@@ -1,6 +1,7 @@
 /**
  * BOMB SWEEP — Keyboard Input Manager
- * Handles WASD + Arrow keys with snappy initial tap and smooth held-key repeat.
+ * Handles WASD + Arrow keys with held-key priority stack and directional input buffering
+ * for ultra-responsive, zero-stutter grid movement.
  */
 (function (root) {
   const BombSweep = (root.BombSweep = root.BombSweep || {});
@@ -12,8 +13,8 @@
       this.onMenu = options.onMenu || (() => {});
 
       this.heldStack = []; // Most recently pressed movement key sits at the end
-      this.repeatTimer = 0;
-      this.hasRepeated = false;
+      this.bufferedMove = null;
+      this.bufferAge = 0;
       this.enabled = false;
 
       this._handleKeyDown = this._handleKeyDown.bind(this);
@@ -42,25 +43,43 @@
 
     clearHeldKeys() {
       this.heldStack.length = 0;
-      this.repeatTimer = 0;
-      this.hasRepeated = false;
+      this.bufferedMove = null;
+      this.bufferAge = 0;
+    }
+
+    /**
+     * Returns the currently prioritized held direction, or null if none are held.
+     */
+    getActiveDirection() {
+      if (!this.enabled || this.heldStack.length === 0) return null;
+      const activeCode = this.heldStack[this.heldStack.length - 1];
+      return BombSweep.Config.KEYS[activeCode] || null;
+    }
+
+    /**
+     * Buffers a direction tap when the player is mid-step so corner turns execute
+     * on the exact frame the current step completes.
+     */
+    queueMove(move) {
+      if (!move) return;
+      this.bufferedMove = { dx: move.dx, dy: move.dy, dir: move.dir };
+      this.bufferAge = 0;
+    }
+
+    consumeBufferedMove() {
+      if (!this.bufferedMove) return null;
+      const move = this.bufferedMove;
+      this.bufferedMove = null;
+      this.bufferAge = 0;
+      return move;
     }
 
     update(dt) {
-      if (!this.enabled || this.heldStack.length === 0) return;
-
-      const { initialRepeatDelay, repeatInterval } = BombSweep.Config.PLAYER;
-      this.repeatTimer += dt;
-      const threshold = this.hasRepeated ? repeatInterval : initialRepeatDelay;
-
-      if (this.repeatTimer >= threshold) {
-        this.repeatTimer -= threshold;
-        this.hasRepeated = true;
-        const activeCode = this.heldStack[this.heldStack.length - 1];
-        const move = BombSweep.Config.KEYS[activeCode];
-        if (move) {
-          this.onMove(move.dx, move.dy, move.dir);
-        }
+      if (!this.bufferedMove) return;
+      this.bufferAge += dt;
+      if (this.bufferAge > BombSweep.Config.PLAYER.inputBufferWindow) {
+        this.bufferedMove = null;
+        this.bufferAge = 0;
       }
     }
 
@@ -93,26 +112,21 @@
       const move = BombSweep.Config.KEYS[code];
       if (!move || event.repeat) return;
 
-      // Track key stack so releasing one key smoothly falls back to another held key
+      // Maintain key priority stack so releasing a newer key gracefully resumes an older held key
       const existingIndex = this.heldStack.indexOf(code);
       if (existingIndex !== -1) {
         this.heldStack.splice(existingIndex, 1);
       }
       this.heldStack.push(code);
 
-      this.repeatTimer = 0;
-      this.hasRepeated = false;
-      this.onMove(move.dx, move.dy, move.dir);
+      // Trigger immediate step attempt (or buffer if currently moving)
+      this.onMove(move.dx, move.dy, move.dir, true);
     }
 
     _handleKeyUp(event) {
       const index = this.heldStack.indexOf(event.code);
       if (index !== -1) {
         this.heldStack.splice(index, 1);
-      }
-      if (this.heldStack.length === 0) {
-        this.repeatTimer = 0;
-        this.hasRepeated = false;
       }
     }
 

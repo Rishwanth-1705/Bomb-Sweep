@@ -21,7 +21,7 @@
       this.hud = new BombSweep.HudController();
 
       this.input = new BombSweep.InputManager({
-        onMove: (dx, dy, dir) => this._handleMove(dx, dy, dir),
+        onMove: (dx, dy, dir, isFreshTap) => this._handleMove(dx, dy, dir, isFreshTap),
         onStart: () => this.startGame(),
         onMenu: () => this.returnToMenu(),
       });
@@ -76,25 +76,34 @@
 
     _resetRunState() {
       const levelCfg = BombSweep.Config.LEVELS[0];
-      const startCol = Math.floor(this.grid.cols / 2) - 1;
-      const startRow = Math.floor(this.grid.rows / 2);
+      const spawn = levelCfg.spawn || {
+        col: Math.floor(this.grid.cols / 2) - 1,
+        row: Math.floor(this.grid.rows / 2),
+      };
 
       this.score = 0;
       this.elapsedSeconds = 0;
       this.level = levelCfg.level;
       this.bombsRemaining = levelCfg.bombsRemaining;
 
-      this.grid.resetTiles();
-      this.player.reset(startCol, startRow);
-      this.grid.markVisited(startCol, startRow);
+      this.grid.resetTiles(levelCfg.walls || []);
+      this.player.reset(spawn.col, spawn.row);
+      this.grid.markVisited(spawn.col, spawn.row);
     }
 
-    _handleMove(dx, dy, dir) {
+    _handleMove(dx, dy, dir, isFreshTap = false) {
       if (this.state !== BombSweep.GameState.PLAYING) return;
 
-      const moved = this.player.tryMove(dx, dy, dir, this.grid);
-      if (moved) {
-        this._onPlayerStep(this.player.col, this.player.row);
+      const result = this.player.tryMove(dx, dy, dir, this.grid, isFreshTap);
+
+      // Buffer fresh directional taps pressed mid-step for crisp cornering
+      if (result.busy && isFreshTap) {
+        this.input.queueMove({ dx, dy, dir });
+        return;
+      }
+
+      if (result.moved) {
+        this._onPlayerStep(result.col, result.row);
       }
     }
 
@@ -146,9 +155,19 @@
       if (this.state === BombSweep.GameState.PLAYING) {
         this.elapsedSeconds += dt;
         this.input.update(dt);
+
+        // Chain the next move immediately once the player finishes a step
+        if (!this.player.isMoving) {
+          const nextMove = this.input.consumeBufferedMove() || this.input.getActiveDirection();
+          if (nextMove) {
+            this._handleMove(nextMove.dx, nextMove.dy, nextMove.dir, false);
+          }
+        }
+
         this._syncHud();
       }
 
+      this.grid.update(dt);
       this.player.update(dt);
 
       this.renderer.render({
