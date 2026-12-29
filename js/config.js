@@ -59,9 +59,39 @@
     LEVELS: [
       {
         level: 1,
-        name: "SECTOR 01",
+        name: "SECTOR 01 — TRAINING BAY",
+        spawn: { col: 5, row: 3 },
+        timeLimit: 40, // Seconds on the top HUD countdown timer
+        // Simple symmetrical pillars forming wide beginner-friendly push lanes.
+        walls: [
+          [3, 2], [8, 2],
+          [3, 5], [8, 5],
+          [5, 1], [6, 1],
+          [4, 6], [7, 6],
+        ],
+        // Three clearly visible glowing safe zones aligned with the three starter bombs.
+        safeZones: [
+          [1, 3],
+          [10, 3],
+          [6, 6],
+        ],
+        // Optional destructible corner crates out of the main starter push lanes.
+        crates: [
+          [1, 1],
+          [10, 1],
+        ],
+        // Exactly 3 timed bombs with generous countdowns and straight 2-tile push paths.
+        bombs: [
+          { col: 3, row: 3, timer: 20.0, radius: 2 }, // Push LEFT 2 tiles -> [1, 3]
+          { col: 8, row: 3, timer: 28.0, radius: 2 }, // Push RIGHT 2 tiles -> [10, 3]
+          { col: 6, row: 4, timer: 36.0, radius: 2 }, // Push DOWN 2 tiles -> [6, 6]
+        ],
+      },
+      {
+        level: 2,
+        name: "SECTOR 02 — CROSSROADS",
         spawn: { col: 5, row: 4 },
-        // Symmetric interior tactical wall barriers [col, row]. Solid walls stop blasts.
+        timeLimit: 48,
         walls: [
           [2, 1], [3, 1],
           [8, 1], [9, 1],
@@ -72,13 +102,11 @@
           [7, 5], [8, 5],
           [2, 6], [9, 6],
         ],
-        // Designated glowing safe zones [col, row] that disarm and secure pushed bombs.
         safeZones: [
           [1, 3],
           [7, 1],
           [10, 7],
         ],
-        // Destructible supply crates [col, row] that shatter on blast impact.
         crates: [
           [1, 0],
           [4, 1],
@@ -87,14 +115,11 @@
           [6, 6],
           [11, 6],
         ],
-        // Staggered timer bombs placed across the map (pushable into safe zones).
         bombs: [
-          { col: 1, row: 2, timer: 11.0, radius: 2 },  // 1 push down into [1, 3]
-          { col: 7, row: 3, timer: 13.5, radius: 2 },  // 2 pushes up into [7, 1]
-          { col: 10, row: 6, timer: 16.0, radius: 2 }, // 1 push down into [10, 7]
-          { col: 4, row: 3, timer: 18.0, radius: 2 },  // Open row-3 push lane to [1, 3]
-          { col: 6, row: 5, timer: 21.0, radius: 2 },
-          { col: 5, row: 5, timer: 24.0, radius: 2 },  // Chain-reacts from [6, 5]
+          { col: 1, row: 2, timer: 16.0, radius: 2 }, // Push DOWN -> [1, 3]
+          { col: 7, row: 3, timer: 22.0, radius: 2 }, // Push UP 2 -> [7, 1]
+          { col: 4, row: 3, timer: 26.0, radius: 2 }, // Push LEFT 3 -> [1, 3]
+          { col: 10, row: 6, timer: 30.0, radius: 2 }, // Push DOWN -> [10, 7]
         ],
       },
     ],

@@ -26,12 +26,16 @@
         onMove: (dx, dy, dir, isFreshTap) => this._handleMove(dx, dy, dir, isFreshTap),
         onStart: () => this.startGame(),
         onRestart: () => this.restartGame(),
+        onNextLevel: () => this.nextLevel(),
         onMenu: () => this.returnToMenu(),
       });
 
       this.state = BombSweep.GameState.MENU;
+      this.levelIndex = 0;
       this.score = 0;
+      this.levelStartScore = 0;
       this.elapsedSeconds = 0;
+      this.timeRemaining = BombSweep.Config.LEVELS[0].timeLimit || 45;
       this.level = 1;
       this.bombsRemaining = 0;
       this.bombsSecured = 0;
@@ -41,10 +45,11 @@
       this.clearBonusAwarded = 0;
       this.pendingGameOver = false;
       this.gameOverTimer = 0;
+      this.gameOverCause = "detonation";
       this.pendingLevelComplete = false;
       this.levelCompleteTimer = 0;
       this.detonationSector = "";
-      this.currentLevelName = "SECTOR 01";
+      this.currentLevelName = BombSweep.Config.LEVELS[0].name;
 
       this._rafId = null;
       this._lastTimestamp = 0;
@@ -56,6 +61,7 @@
       this.hud.bindActions({
         onStart: () => this.startGame(),
         onRestart: () => this.restartGame(),
+        onNextLevel: () => this.nextLevel(),
         onMenu: () => this.returnToMenu(),
         onToggleSound: () => {
           const muted = this.sound.toggleMute();
@@ -78,7 +84,9 @@
       if (this.state === BombSweep.GameState.PLAYING) return;
 
       this.sound.unlock();
-      this._resetRunState();
+      this.levelIndex = 0;
+      this.levelStartScore = 0;
+      this._resetRunState(0);
       this.state = BombSweep.GameState.PLAYING;
       this.input.setMode(this.state);
       this.input.setMovementEnabled(true);
@@ -89,7 +97,29 @@
 
     restartGame() {
       this.sound.unlock();
-      this._resetRunState();
+      // Replay current level restoring score to start of this level (or 0 on Level 1)
+      this._resetRunState(this.levelIndex === 0 ? 0 : this.levelStartScore);
+      this.state = BombSweep.GameState.PLAYING;
+      this.input.setMode(this.state);
+      this.input.setMovementEnabled(true);
+      this.hud.setScreen(this.state);
+      this._syncHud();
+      this.sound.playStart();
+    }
+
+    nextLevel() {
+      this.sound.unlock();
+      const levels = BombSweep.Config.LEVELS;
+      if (this.levelIndex + 1 < levels.length) {
+        this.levelIndex += 1;
+        this.levelStartScore = this.score; // Carry over accumulated score!
+        this._resetRunState(this.levelStartScore);
+      } else {
+        // On final level completion, restart campaign cleanly from Level 1
+        this.levelIndex = 0;
+        this.levelStartScore = 0;
+        this._resetRunState(0);
+      }
       this.state = BombSweep.GameState.PLAYING;
       this.input.setMode(this.state);
       this.input.setMovementEnabled(true);
@@ -102,9 +132,11 @@
       if (this.state === BombSweep.GameState.MENU) return;
 
       this.state = BombSweep.GameState.MENU;
+      this.levelIndex = 0;
+      this.levelStartScore = 0;
       this.input.setMode(this.state);
       this.input.setMovementEnabled(false);
-      this._resetRunState();
+      this._resetRunState(0);
       this.hud.setScreen(this.state);
       this._syncHud();
     }
@@ -113,10 +145,27 @@
       if (this.state !== BombSweep.GameState.PLAYING || this.pendingGameOver) return;
 
       this.pendingGameOver = true;
+      this.gameOverCause = "detonation";
       this.gameOverTimer = BombSweep.Config.BOMB.gameOverDelay;
       this.detonationSector = this.grid.getSectorLabel(bomb.col, bomb.row);
       this.input.setMovementEnabled(false);
       this.hud.setStatus("DETONATION", "danger");
+    }
+
+    _triggerTimeoutGameOver() {
+      if (this.state !== BombSweep.GameState.PLAYING || this.pendingGameOver || this.pendingLevelComplete) {
+        return;
+      }
+
+      this.timeRemaining = 0;
+      this.pendingGameOver = true;
+      this.gameOverCause = "timeout";
+      this.gameOverTimer = 0.25;
+      this.detonationSector = "";
+      this.input.setMovementEnabled(false);
+      this.sound.playBump();
+      this.hud.setStatus("TIME UP", "danger");
+      this._syncHud();
     }
 
     _triggerLevelComplete() {
@@ -134,15 +183,17 @@
       this._syncHud();
     }
 
-    _resetRunState() {
-      const levelCfg = BombSweep.Config.LEVELS[0];
+    _resetRunState(startingScore = 0) {
+      const levels = BombSweep.Config.LEVELS;
+      const levelCfg = levels[this.levelIndex] || levels[0];
       const spawn = levelCfg.spawn || {
         col: Math.floor(this.grid.cols / 2) - 1,
         row: Math.floor(this.grid.rows / 2),
       };
 
-      this.score = 0;
+      this.score = startingScore;
       this.elapsedSeconds = 0;
+      this.timeRemaining = levelCfg.timeLimit || 45;
       this.level = levelCfg.level;
       this.currentLevelName = levelCfg.name || `SECTOR ${String(levelCfg.level).padStart(2, "0")}`;
       this.bombsSecured = 0;
@@ -151,6 +202,7 @@
       this.clearBonusAwarded = 0;
       this.pendingGameOver = false;
       this.gameOverTimer = 0;
+      this.gameOverCause = "detonation";
       this.pendingLevelComplete = false;
       this.levelCompleteTimer = 0;
       this.detonationSector = "";
@@ -204,7 +256,7 @@
     _syncHud() {
       this.hud.update({
         score: this.score,
-        elapsedSeconds: this.elapsedSeconds,
+        timeRemaining: this.timeRemaining,
         level: this.level,
         bombsRemaining: this.bombsRemaining,
         bombsSecured: this.bombsSecured,
@@ -249,8 +301,9 @@
               score: this.score,
               bombsSecured: this.bombsSecured,
               totalBombs: this.totalBombs,
-              elapsedSeconds: this.elapsedSeconds,
+              timeRemaining: this.timeRemaining,
               sectorLabel: this.detonationSector,
+              cause: this.gameOverCause,
             });
           }
         } else if (this.pendingLevelComplete) {
@@ -268,14 +321,20 @@
               clearBonus: this.clearBonusAwarded,
               totalScore: this.score,
               elapsedSeconds: this.elapsedSeconds,
+              hasNextLevel: this.levelIndex + 1 < BombSweep.Config.LEVELS.length,
             });
           }
         } else {
           this.elapsedSeconds += dt;
+          this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+          if (this.timeRemaining <= 0) {
+            this._triggerTimeoutGameOver();
+          }
+
           this.input.update(dt);
 
           // Chain the next move immediately once the player finishes a step
-          if (!this.player.isMoving) {
+          if (!this.player.isMoving && !this.pendingGameOver) {
             const nextMove = this.input.consumeBufferedMove() || this.input.getActiveDirection();
             if (nextMove) {
               this._handleMove(nextMove.dx, nextMove.dy, nextMove.dir, false);

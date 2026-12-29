@@ -18,11 +18,14 @@
       this.restartBtn = document.getElementById("restart-btn");
       this.goMenuBtn = document.getElementById("go-menu-btn");
       this.playAgainBtn = document.getElementById("play-again-btn");
+      this.nextLevelBtn = document.getElementById("next-level-btn");
       this.lcMenuBtn = document.getElementById("lc-menu-btn");
       this.titleOverlay = document.getElementById("title-overlay");
       this.gameOverOverlay = document.getElementById("gameover-overlay");
+      this.gameOverKickerEl = document.getElementById("gameover-kicker");
       this.completeOverlay = document.getElementById("complete-overlay");
       this.completeKickerEl = document.getElementById("complete-kicker");
+      this.completeTitleEl = document.getElementById("complete-title");
       this.completeSubtitleEl = document.getElementById("complete-subtitle");
       this.lcSecuredEl = document.getElementById("lc-secured");
       this.lcBaseEl = document.getElementById("lc-base");
@@ -46,7 +49,7 @@
       this._lastCoord = "";
     }
 
-    bindActions({ onStart, onRestart, onMenu, onToggleSound }) {
+    bindActions({ onStart, onRestart, onNextLevel, onMenu, onToggleSound }) {
       if (this.startBtn) {
         this.startBtn.addEventListener("click", onStart);
       }
@@ -55,6 +58,9 @@
       }
       if (this.goMenuBtn) {
         this.goMenuBtn.addEventListener("click", onMenu);
+      }
+      if (this.nextLevelBtn && onNextLevel) {
+        this.nextLevelBtn.addEventListener("click", onNextLevel);
       }
       if (this.playAgainBtn && onRestart) {
         this.playAgainBtn.addEventListener("click", onRestart);
@@ -118,15 +124,24 @@
       clearBonus,
       totalScore,
       elapsedSeconds,
+      hasNextLevel = false,
     }) {
       if (this.completeKickerEl) {
         this.completeKickerEl.textContent = `${levelName || "SECTOR"} CLEARED`;
       }
+      if (this.completeTitleEl) {
+        this.completeTitleEl.textContent = hasNextLevel ? "LEVEL COMPLETE" : "MISSION COMPLETE";
+      }
       if (this.completeSubtitleEl) {
-        this.completeSubtitleEl.textContent =
-          totalBombs === 1
-            ? "The bomb has been safely secured!"
-            : `All ${totalBombs} bombs have been safely secured!`;
+        this.completeSubtitleEl.textContent = hasNextLevel
+          ? `All ${totalBombs} bombs safely secured! Ready for the next sector?`
+          : "All sectors cleared! Every bomb was safely secured.";
+      }
+      if (this.nextLevelBtn) {
+        this.nextLevelBtn.hidden = !hasNextLevel;
+      }
+      if (this.playAgainBtn) {
+        this.playAgainBtn.textContent = hasNextLevel ? "REPLAY" : "PLAY AGAIN";
       }
       if (this.lcSecuredEl) {
         this.lcSecuredEl.textContent = `${bombsSecured}/${totalBombs}`;
@@ -157,11 +172,18 @@
       }
     }
 
-    showGameOver({ score, bombsSecured, totalBombs, elapsedSeconds, sectorLabel }) {
+    showGameOver({ score, bombsSecured, totalBombs, timeRemaining, sectorLabel, cause = "detonation" }) {
+      if (this.gameOverKickerEl) {
+        this.gameOverKickerEl.textContent =
+          cause === "timeout" ? "TIME EXPIRED" : "DETONATION DETECTED";
+      }
       if (this.gameOverReasonEl) {
-        this.gameOverReasonEl.textContent = sectorLabel
-          ? `Bomb detonated in Sector ${sectorLabel} outside a safe zone.`
-          : "A bomb detonated outside a designated safe zone.";
+        this.gameOverReasonEl.textContent =
+          cause === "timeout"
+            ? "The sector countdown reached zero before all bombs were secured."
+            : sectorLabel
+            ? `Bomb detonated in Sector ${sectorLabel} outside a safe zone.`
+            : "A bomb detonated outside a designated safe zone.";
       }
       if (this.goScoreEl) {
         this.goScoreEl.textContent = String(Math.max(0, Math.floor(score))).padStart(6, "0");
@@ -170,12 +192,12 @@
         this.goSecuredEl.textContent = `${bombsSecured}/${totalBombs}`;
       }
       if (this.goTimeEl) {
-        this.goTimeEl.textContent = this._formatTime(elapsedSeconds);
+        this.goTimeEl.textContent = this._formatTime(Math.ceil(Math.max(0, timeRemaining)));
       }
       this.setScreen(BombSweep.GameState.GAME_OVER);
     }
 
-    update({ score, elapsedSeconds, level, bombsRemaining, bombsSecured = 0, sectorLabel }) {
+    update({ score, timeRemaining, level, bombsRemaining, bombsSecured = 0, sectorLabel }) {
       if (score !== this._lastScore && this.scoreEl) {
         const increased = this._lastScore !== null && score > this._lastScore;
         this._lastScore = score;
@@ -183,10 +205,16 @@
         if (increased) this._pulseElement(this.scoreEl);
       }
 
-      const formattedTime = this._formatTime(elapsedSeconds);
+      const formattedTime = this._formatTime(Math.ceil(Math.max(0, timeRemaining)));
       if (formattedTime !== this._lastFormattedTime && this.timerEl) {
         this._lastFormattedTime = formattedTime;
         this.timerEl.textContent = formattedTime;
+      }
+      if (this.timerEl) {
+        const isCritical = timeRemaining > 0 && timeRemaining <= 6;
+        const isWarning = timeRemaining > 6 && timeRemaining <= 12;
+        this.timerEl.classList.toggle("is-critical", isCritical);
+        this.timerEl.classList.toggle("is-warning", isWarning);
       }
 
       if (level !== this._lastLevel && this.levelEl) {

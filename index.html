@@ -83,24 +83,19 @@
             <p class="title-kicker">TACTICAL FIELD UNIT // READY</p>
             <h1 id="game-title" class="game-title">BOMB SWEEP</h1>
             <p class="title-subtitle">
-              Navigate the tactical grid and prepare for field clearance operations.
+              Push every timed bomb onto a glowing safe zone before the countdown reaches zero.
             </p>
+
+            <ul class="instructions-list" aria-label="How to play">
+              <li><span class="inst-step">1</span><span>Move with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>.</span></li>
+              <li><span class="inst-step">2</span><span>Walk into a bomb to push it onto a glowing <strong class="safe-word">SAFE</strong> zone.</span></li>
+              <li><span class="inst-step">3</span><span>Faster saves earn bonus points — don't let any timer hit 0!</span></li>
+            </ul>
 
             <button id="start-btn" class="start-btn" type="button">
               <span class="start-btn-icon" aria-hidden="true">▶</span>
               <span>START GAME</span>
             </button>
-
-            <div class="title-controls" aria-label="Controls">
-              <span class="key-group">
-                <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
-              </span>
-              <span class="key-sep">or</span>
-              <span class="key-group">
-                <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>
-              </span>
-              <span class="key-desc">to move &amp; push</span>
-            </div>
           </div>
         </div>
 
@@ -108,7 +103,7 @@
         <div id="gameover-overlay" class="title-overlay is-hidden" role="dialog" aria-labelledby="gameover-title">
           <div class="title-card title-card--danger">
             <div class="hazard-bar hazard-bar--danger" aria-hidden="true"></div>
-            <p class="title-kicker title-kicker--danger">DETONATION DETECTED</p>
+            <p id="gameover-kicker" class="title-kicker title-kicker--danger">DETONATION DETECTED</p>
             <h2 id="gameover-title" class="game-title">GAME OVER</h2>
             <p id="gameover-reason" class="title-subtitle">
               A bomb detonated outside a designated safe zone.
@@ -121,10 +116,10 @@
               </div>
               <div class="go-stat">
                 <span class="go-label">SECURED</span>
-                <span id="go-secured" class="go-value go-value--safe">0/6</span>
+                <span id="go-secured" class="go-value go-value--safe">0/3</span>
               </div>
               <div class="go-stat">
-                <span class="go-label">TIME</span>
+                <span class="go-label">TIME LEFT</span>
                 <span id="go-time" class="go-value">00:00</span>
               </div>
             </div>
@@ -132,7 +127,7 @@
             <div class="gameover-actions">
               <button id="restart-btn" class="start-btn start-btn--danger" type="button">
                 <span class="start-btn-icon" aria-hidden="true">↻</span>
-                <span>RESTART</span>
+                <span>RETRY LEVEL</span>
               </button>
               <button id="go-menu-btn" class="secondary-btn" type="button">
                 TITLE MENU
@@ -141,7 +136,7 @@
           </div>
         </div>
 
-        <!-- Level Complete Overlay -->
+        <!-- Level Complete / Win Overlay -->
         <div id="complete-overlay" class="title-overlay is-hidden" role="dialog" aria-labelledby="complete-title">
           <div class="title-card title-card--safe">
             <div class="hazard-bar hazard-bar--safe" aria-hidden="true"></div>
@@ -153,7 +148,7 @@
 
             <div class="score-breakdown" aria-label="Score breakdown">
               <div class="bd-row">
-                <span class="bd-label">SECURED (<span id="lc-secured">0/6</span>)</span>
+                <span class="bd-label">SECURED (<span id="lc-secured">0/3</span>)</span>
                 <span id="lc-base" class="bd-value">+0</span>
               </div>
               <div class="bd-row">
@@ -176,12 +171,15 @@
             </div>
 
             <div class="gameover-actions">
-              <button id="play-again-btn" class="start-btn start-btn--safe" type="button">
-                <span class="start-btn-icon" aria-hidden="true">↻</span>
-                <span>PLAY AGAIN</span>
+              <button id="next-level-btn" class="start-btn start-btn--safe" type="button">
+                <span class="start-btn-icon" aria-hidden="true">▶</span>
+                <span>NEXT LEVEL</span>
+              </button>
+              <button id="play-again-btn" class="secondary-btn" type="button">
+                REPLAY
               </button>
               <button id="lc-menu-btn" class="secondary-btn" type="button">
-                TITLE MENU
+                MENU
               </button>
             </div>
           </div>

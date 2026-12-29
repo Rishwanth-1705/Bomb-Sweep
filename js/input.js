@@ -11,6 +11,7 @@
       this.onMove = options.onMove || (() => {});
       this.onStart = options.onStart || (() => {});
       this.onRestart = options.onRestart || (() => {});
+      this.onNextLevel = options.onNextLevel || (() => {});
       this.onMenu = options.onMenu || (() => {});
 
       this.heldStack = []; // Most recently pressed movement key sits at the end
@@ -115,10 +116,9 @@
 
       if (!this.enabled) {
         if ((code === "Enter" || code === "Space") && !event.repeat) {
-          if (
-            this.mode === BombSweep.GameState.GAME_OVER ||
-            this.mode === BombSweep.GameState.LEVEL_COMPLETE
-          ) {
+          if (this.mode === BombSweep.GameState.LEVEL_COMPLETE) {
+            this.onNextLevel();
+          } else if (this.mode === BombSweep.GameState.GAME_OVER) {
             this.onRestart();
           } else if (this.mode === BombSweep.GameState.MENU) {
             this.onStart();
