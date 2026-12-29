@@ -34,6 +34,16 @@
       this.playAgainBtn = document.getElementById("play-again-btn");
       this.nextLevelBtn = document.getElementById("next-level-btn");
       this.lcMenuBtn = document.getElementById("lc-menu-btn");
+      this.victoryOverlay = document.getElementById("victory-overlay");
+      this.vicScoreEl = document.getElementById("vic-score");
+      this.vicBestTagEl = document.getElementById("vic-best-tag");
+      this.vicSectorsEl = document.getElementById("vic-sectors");
+      this.vicBestEl = document.getElementById("vic-best");
+      this.vicTimeEl = document.getElementById("vic-time");
+      this.vicLevelsListEl = document.getElementById("vic-levels-list");
+      this.vicPlayAgainBtn = document.getElementById("vic-play-again-btn");
+      this.vicLevelsBtn = document.getElementById("vic-levels-btn");
+      this.vicMenuBtn = document.getElementById("vic-menu-btn");
       this.titleOverlay = document.getElementById("title-overlay");
       this.briefingOverlay = document.getElementById("briefing-overlay");
       this.briefingKickerEl = document.getElementById("briefing-kicker");
@@ -86,6 +96,9 @@
       this._lastCoord = "";
       this._lastMovesText = "";
       this._lastPushesText = "";
+      this._lastPriorityText = "";
+      this._lastSpeedText = "";
+      this._lastFreezeText = "";
     }
 
     bindActions({
@@ -117,6 +130,9 @@
       if (this.nextLevelBtn && onNextLevel) this.nextLevelBtn.addEventListener("click", onNextLevel);
       if (this.playAgainBtn && onRestart) this.playAgainBtn.addEventListener("click", onRestart);
       if (this.lcMenuBtn) this.lcMenuBtn.addEventListener("click", onMenu);
+      if (this.vicPlayAgainBtn && onNextLevel) this.vicPlayAgainBtn.addEventListener("click", onNextLevel);
+      if (this.vicLevelsBtn && onOpenLevelSelect) this.vicLevelsBtn.addEventListener("click", onOpenLevelSelect);
+      if (this.vicMenuBtn) this.vicMenuBtn.addEventListener("click", onMenu);
       if (this.menuBtn) this.menuBtn.addEventListener("click", onMenu);
       if (this.soundBtn && onToggleSound) this.soundBtn.addEventListener("click", onToggleSound);
       if (this.musicBtn && onToggleMusic) this.musicBtn.addEventListener("click", onToggleMusic);
@@ -209,6 +225,7 @@
       const isPaused = gameState === BombSweep.GameState.PAUSED;
       const isGameOver = gameState === BombSweep.GameState.GAME_OVER;
       const isComplete = gameState === BombSweep.GameState.LEVEL_COMPLETE;
+      const isVictory = gameState === BombSweep.GameState.VICTORY;
 
       if (this.titleOverlay) this.titleOverlay.classList.toggle("is-hidden", !isMenu);
       if (this.levelSelectOverlay) this.levelSelectOverlay.classList.toggle("is-hidden", !isSelect);
@@ -216,17 +233,20 @@
       if (this.pauseOverlay) this.pauseOverlay.classList.toggle("is-hidden", !isPaused);
       if (this.gameOverOverlay) this.gameOverOverlay.classList.toggle("is-hidden", !isGameOver);
       if (this.completeOverlay) this.completeOverlay.classList.toggle("is-hidden", !isComplete);
+      if (this.victoryOverlay) this.victoryOverlay.classList.toggle("is-hidden", !isVictory);
 
       if (this.pauseBtn) this.pauseBtn.hidden = !isPlaying;
       if (this.hudRestartBtn) this.hudRestartBtn.hidden = !isPlaying && !isPaused;
-      if (this.menuBtn) this.menuBtn.hidden = isMenu || isSelect;
+      if (this.menuBtn) this.menuBtn.hidden = isMenu || isSelect || isVictory;
 
       if (this.statusDot) {
-        this.statusDot.classList.toggle("is-active", isPlaying || isComplete);
+        this.statusDot.classList.toggle("is-active", isPlaying || isComplete || isVictory);
         this.statusDot.classList.toggle("is-danger", isGameOver);
       }
       if (this.statusText) {
-        this.statusText.textContent = isComplete
+        this.statusText.textContent = isVictory
+          ? "VICTORY"
+          : isComplete
           ? "CLEARED"
           : isGameOver
           ? "DETONATION"
@@ -240,6 +260,41 @@
           ? "ACTIVE"
           : "STANDBY";
       }
+    }
+
+    showVictory({ totalScore, highScore, isNewBest, elapsedSeconds, levels, progress }) {
+      if (this.vicScoreEl) {
+        this.vicScoreEl.textContent = String(Math.max(0, Math.floor(totalScore))).padStart(6, "0");
+      }
+      if (this.vicBestTagEl) {
+        this.vicBestTagEl.hidden = !isNewBest;
+      }
+      if (this.vicBestEl) {
+        this.vicBestEl.textContent = String(Math.max(0, Math.floor(highScore))).padStart(6, "0");
+      }
+      if (this.vicTimeEl) {
+        this.vicTimeEl.textContent = this._formatTime(elapsedSeconds);
+      }
+      if (this.vicSectorsEl && levels) {
+        const clearedCount = levels.filter((l) => progress && progress[l.level] && progress[l.level].cleared).length;
+        this.vicSectorsEl.textContent = `${clearedCount}/${levels.length}`;
+      }
+      if (this.vicLevelsListEl && levels && typeof document !== "undefined" && document.createElement) {
+        this.vicLevelsListEl.innerHTML = "";
+        for (const lvl of levels) {
+          const rec = (progress && progress[lvl.level]) || {};
+          const chip = document.createElement("div");
+          chip.className = "vic-lvl-chip";
+          const lbl = document.createElement("span");
+          lbl.textContent = `S${String(lvl.level).padStart(2, "0")}`;
+          const val = document.createElement("strong");
+          val.textContent = rec.bestScore ? String(rec.bestScore) : "--";
+          chip.appendChild(lbl);
+          chip.appendChild(val);
+          this.vicLevelsListEl.appendChild(chip);
+        }
+      }
+      this.setScreen(BombSweep.GameState.VICTORY);
     }
 
     showBriefing(levelCfg) {
@@ -469,20 +524,21 @@
       }
 
       if (this.priorityEl) {
-        if (urgentBombInfo) {
-          const sec = urgentBombInfo.remaining < 10
-            ? urgentBombInfo.remaining.toFixed(1)
-            : String(Math.ceil(urgentBombInfo.remaining));
-          const zonePart = urgentBombInfo.zoneLabel ? ` · ${urgentBombInfo.zoneLabel}` : "";
-          this.priorityEl.textContent = `${urgentBombInfo.sector}${zonePart} · ${sec}s`;
-          const isCrit = urgentBombInfo.remaining <= 5.0;
-          const isWarn = !isCrit && urgentBombInfo.remaining <= 10.0;
-          this.priorityEl.classList.toggle("is-critical", isCrit);
-          this.priorityEl.classList.toggle("is-warning", isWarn);
-        } else {
-          this.priorityEl.textContent = "--";
-          this.priorityEl.classList.remove("is-critical", "is-warning");
+        const nextText = urgentBombInfo
+          ? `${urgentBombInfo.sector}${urgentBombInfo.zoneLabel ? ` · ${urgentBombInfo.zoneLabel}` : ""} · ${
+              urgentBombInfo.remaining < 10
+                ? urgentBombInfo.remaining.toFixed(1)
+                : String(Math.ceil(urgentBombInfo.remaining))
+            }s`
+          : "--";
+        if (nextText !== this._lastPriorityText) {
+          this._lastPriorityText = nextText;
+          this.priorityEl.textContent = nextText;
         }
+        const isCrit = Boolean(urgentBombInfo && urgentBombInfo.remaining <= 5.0);
+        const isWarn = Boolean(urgentBombInfo && !isCrit && urgentBombInfo.remaining <= 10.0);
+        this.priorityEl.classList.toggle("is-critical", isCrit);
+        this.priorityEl.classList.toggle("is-warning", isWarn);
       }
 
       if (this.powerupBadgesEl && activeEffects) {
@@ -491,14 +547,18 @@
         this.powerupBadgesEl.hidden = !hasSpeed && !hasFreeze;
         if (this.buffSpeedEl) {
           this.buffSpeedEl.hidden = !hasSpeed;
-          if (hasSpeed) {
-            this.buffSpeedEl.textContent = `⚡ SPEED ${activeEffects.speedRemaining.toFixed(1)}s`;
+          const speedText = hasSpeed ? `⚡ SPEED ${activeEffects.speedRemaining.toFixed(1)}s` : "";
+          if (speedText !== this._lastSpeedText) {
+            this._lastSpeedText = speedText;
+            this.buffSpeedEl.textContent = speedText;
           }
         }
         if (this.buffFreezeEl) {
           this.buffFreezeEl.hidden = !hasFreeze;
-          if (hasFreeze) {
-            this.buffFreezeEl.textContent = `❄ FREEZE ${activeEffects.freezeRemaining.toFixed(1)}s`;
+          const freezeText = hasFreeze ? `❄ FREEZE ${activeEffects.freezeRemaining.toFixed(1)}s` : "";
+          if (freezeText !== this._lastFreezeText) {
+            this._lastFreezeText = freezeText;
+            this.buffFreezeEl.textContent = freezeText;
           }
         }
       }

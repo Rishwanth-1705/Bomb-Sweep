@@ -159,7 +159,10 @@
         if ((code === "Enter" || code === "Space") && !event.repeat) {
           if (this.mode === BombSweep.GameState.LEVEL_COMPLETE) {
             this.onNextLevel();
-          } else if (this.mode === BombSweep.GameState.GAME_OVER) {
+          } else if (
+            this.mode === BombSweep.GameState.GAME_OVER ||
+            this.mode === BombSweep.GameState.VICTORY
+          ) {
             this.onRestart();
           } else if (this.mode === BombSweep.GameState.MENU) {
             this.onStart();

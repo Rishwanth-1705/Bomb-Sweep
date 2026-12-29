@@ -61,6 +61,7 @@
       this.pushesRemaining = null;
       this.progress = this._loadProgress();
       this.highScore = this.progress.bestOverall || 0;
+      this._isNewBestThisRun = false;
 
       this._rafId = null;
       this._lastTimestamp = 0;
@@ -100,6 +101,7 @@
     }
 
     openLevelSelect() {
+      this.renderer.clearConfetti();
       this.sound.unlock();
       this.sound.playClick();
       this.state = BombSweep.GameState.LEVEL_SELECT;
@@ -203,6 +205,7 @@
       if (totalPoints > this.highScore) {
         this.highScore = Math.floor(totalPoints);
         this.progress.bestOverall = this.highScore;
+        this._isNewBestThisRun = true;
         this.hud.setBestScore(this.highScore);
       }
       this._saveProgress();
@@ -211,9 +214,11 @@
     startGame() {
       if (this.state === BombSweep.GameState.PLAYING) return;
 
+      this.renderer.clearConfetti();
       this.sound.unlock();
       this.levelIndex = 0;
       this.levelStartScore = 0;
+      this._isNewBestThisRun = false;
       this._resetRunState(0);
       this.state = BombSweep.GameState.PLAYING;
       this.input.setMode(this.state);
@@ -225,9 +230,17 @@
     }
 
     restartGame() {
+      this.renderer.clearConfetti();
       this.sound.unlock();
       // Replay current level restoring score to start of this level (or 0 on Level 1)
-      this._resetRunState(this.levelIndex === 0 ? 0 : this.levelStartScore);
+      if (this.state === BombSweep.GameState.VICTORY) {
+        this.levelIndex = 0;
+        this.levelStartScore = 0;
+        this._isNewBestThisRun = false;
+        this._resetRunState(0);
+      } else {
+        this._resetRunState(this.levelIndex === 0 ? 0 : this.levelStartScore);
+      }
       this.state = BombSweep.GameState.PLAYING;
       this.input.setMode(this.state);
       this.input.setMovementEnabled(true);
@@ -287,9 +300,11 @@
     returnToMenu() {
       if (this.state === BombSweep.GameState.MENU) return;
 
+      this.renderer.clearConfetti();
       this.state = BombSweep.GameState.MENU;
       this.levelIndex = 0;
       this.levelStartScore = 0;
+      this._isNewBestThisRun = false;
       this.input.setMode(this.state);
       this.input.setMovementEnabled(false);
       this.sound.setMusicActive(false);
@@ -619,22 +634,38 @@
           this.levelCompleteTimer -= dt;
           if (this.levelCompleteTimer <= 0) {
             this.pendingLevelComplete = false;
-            this.state = BombSweep.GameState.LEVEL_COMPLETE;
-            this.input.setMode(this.state);
-            this.hud.showLevelComplete({
-              levelName: this.currentLevelName,
-              bombsSecured: this.bombsSecured,
-              totalBombs: this.totalBombs,
-              basePoints: this.basePointsTotal,
-              speedBonus: this.speedBonusTotal,
-              efficiencyBonus: this.efficiencyBonusAwarded,
-              movesLeft: this.moveLimit !== null ? this.movesRemaining : null,
-              pushesLeft: this.pushLimit !== null ? this.pushesRemaining : null,
-              clearBonus: this.clearBonusAwarded,
-              totalScore: this.score,
-              elapsedSeconds: this.elapsedSeconds,
-              hasNextLevel: this.levelIndex + 1 < BombSweep.Config.LEVELS.length,
-            });
+            const hasNextLevel = this.levelIndex + 1 < BombSweep.Config.LEVELS.length;
+            if (hasNextLevel) {
+              this.state = BombSweep.GameState.LEVEL_COMPLETE;
+              this.input.setMode(this.state);
+              this.hud.showLevelComplete({
+                levelName: this.currentLevelName,
+                bombsSecured: this.bombsSecured,
+                totalBombs: this.totalBombs,
+                basePoints: this.basePointsTotal,
+                speedBonus: this.speedBonusTotal,
+                efficiencyBonus: this.efficiencyBonusAwarded,
+                movesLeft: this.moveLimit !== null ? this.movesRemaining : null,
+                pushesLeft: this.pushLimit !== null ? this.pushesRemaining : null,
+                clearBonus: this.clearBonusAwarded,
+                totalScore: this.score,
+                elapsedSeconds: this.elapsedSeconds,
+                hasNextLevel: true,
+              });
+            } else {
+              // Dedicated celebratory Final Victory screen with canvas confetti!
+              this.state = BombSweep.GameState.VICTORY;
+              this.input.setMode(this.state);
+              this.renderer.launchVictoryConfetti();
+              this.hud.showVictory({
+                totalScore: this.score,
+                highScore: this.highScore,
+                isNewBest: this._isNewBestThisRun,
+                elapsedSeconds: this.elapsedSeconds,
+                levels: BombSweep.Config.LEVELS,
+                progress: this.progress.levels || {},
+              });
+            }
           }
         } else {
           const isFrozen = this.powerUps.isFrozen();

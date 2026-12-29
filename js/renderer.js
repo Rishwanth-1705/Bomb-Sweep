@@ -14,8 +14,31 @@
       this.dpr = 1;
 
       this.motes = this._createAmbientMotes(26);
+      this.confetti = [];
       this.shakeIntensity = 0;
       this.blastFlash = 0;
+    }
+
+    launchVictoryConfetti() {
+      const palette = ["#ffd466", "#38d996", "#38bdf8", "#a78bfa", "#ff8c5a", "#f2ede2"];
+      this.confetti = [];
+      for (let i = 0; i < 85; i++) {
+        this.confetti.push({
+          x: Math.random() * this.width,
+          y: -15 - Math.random() * this.height * 0.45,
+          vx: (Math.random() - 0.5) * 90,
+          vy: 75 + Math.random() * 145,
+          w: 5 + Math.random() * 6,
+          h: 3 + Math.random() * 4,
+          rot: Math.random() * Math.PI * 2,
+          vRot: (Math.random() - 0.5) * 9,
+          color: palette[i % palette.length],
+        });
+      }
+    }
+
+    clearConfetti() {
+      this.confetti.length = 0;
     }
 
     addScreenShake(strength) {
@@ -101,6 +124,31 @@
         flashGrad.addColorStop(1, `rgba(232, 85, 42, ${(this.blastFlash * 0.52).toFixed(3)})`);
         ctx.fillStyle = flashGrad;
         ctx.fillRect(0, 0, this.width, this.height);
+      }
+
+      // Celebratory gold/emerald confetti drifting gently during Final Victory screen
+      if (this.confetti.length > 0) {
+        ctx.save();
+        for (const c of this.confetti) {
+          c.x += c.vx * dt + Math.sin(time * 3 + c.rot) * 14 * dt;
+          c.y += c.vy * dt;
+          c.rot += c.vRot * dt;
+          if (c.y > this.height + 16) {
+            c.y = -14;
+            c.x = Math.random() * this.width;
+          }
+          if (c.x < -16) c.x = this.width + 12;
+          if (c.x > this.width + 16) c.x = -12;
+
+          ctx.save();
+          ctx.translate(c.x, c.y);
+          ctx.rotate(c.rot);
+          ctx.fillStyle = c.color;
+          ctx.globalAlpha = 0.9;
+          ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+          ctx.restore();
+        }
+        ctx.restore();
       }
     }
 

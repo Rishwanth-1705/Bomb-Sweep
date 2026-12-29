@@ -1045,8 +1045,120 @@ kbd {
   color: var(--text-primary);
 }
 
+/* ---------------- Final Victory Card ---------------- */
+.title-card--victory {
+  width: min(500px, 100%);
+  max-height: 94%;
+  overflow-y: auto;
+  border-color: rgba(255, 212, 102, 0.72);
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.65),
+    0 0 38px rgba(242, 169, 59, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.hazard-bar--victory {
+  background: repeating-linear-gradient(
+    -45deg,
+    #ffd466,
+    #ffd466 12px,
+    #38d996 12px,
+    #38d996 24px
+  );
+}
+
+.title-kicker--victory {
+  color: #ffd466;
+}
+
+.game-title--victory {
+  background: linear-gradient(180deg, #fff6cf 0%, #ffd466 55%, #f2a93b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+}
+
+.victory-score-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 14px;
+  margin: 0 0 14px;
+  background: rgba(14, 21, 18, 0.85);
+  border: 1px solid rgba(255, 212, 102, 0.35);
+  border-radius: 8px;
+}
+
+.vh-label {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.16em;
+  color: var(--text-muted);
+}
+
+.vh-value {
+  font-family: var(--font-mono);
+  font-size: clamp(1.6rem, 4vw, 2.2rem);
+  font-weight: 700;
+  color: #ffd466;
+  font-variant-numeric: tabular-nums;
+}
+
+.vh-badge {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #0e1c15;
+  background: #6dffbf;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.vh-badge[hidden] {
+  display: none;
+}
+
+.vic-levels-list {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin: 0 0 18px;
+}
+
+.vic-lvl-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: 5px;
+  background: rgba(18, 25, 23, 0.82);
+  border: 1px solid rgba(56, 217, 150, 0.35);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: var(--text-muted);
+}
+
+.vic-lvl-chip strong {
+  color: #6dffbf;
+  font-size: 0.7rem;
+}
+
+.start-btn,
+.secondary-btn,
+.hud-btn,
+.level-card {
+  touch-action: manipulation;
+}
+
 /* ---------------- Responsive ---------------- */
 @media (max-width: 780px) {
+  .vic-levels-list {
+    grid-template-columns: repeat(3, 1fr);
+  }
   body {
     padding: 8px;
   }

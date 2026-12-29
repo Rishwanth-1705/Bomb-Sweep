@@ -309,6 +309,54 @@
             </div>
           </div>
         </div>
+
+        <!-- Grand Final Victory Overlay (shown after clearing all 5 sectors) -->
+        <div id="victory-overlay" class="title-overlay is-hidden" role="dialog" aria-labelledby="victory-title">
+          <div class="title-card title-card--victory">
+            <div class="hazard-bar hazard-bar--victory" aria-hidden="true"></div>
+            <p class="title-kicker title-kicker--victory">★ ALL 05 SECTORS NEUTRALIZED ★</p>
+            <h2 id="victory-title" class="game-title game-title--victory">VICTORY!</h2>
+            <p class="title-subtitle">
+              Outstanding work, Specialist — every bomb across all five sectors is secured.
+            </p>
+
+            <div class="victory-score-hero">
+              <span class="vh-label">FINAL SCORE</span>
+              <span id="vic-score" class="vh-value">000000</span>
+              <span id="vic-best-tag" class="vh-badge" hidden>NEW BEST!</span>
+            </div>
+
+            <div class="gameover-stats" aria-label="Campaign summary">
+              <div class="go-stat">
+                <span class="go-label">SECTORS</span>
+                <span id="vic-sectors" class="go-value go-value--safe">5/5</span>
+              </div>
+              <div class="go-stat">
+                <span class="go-label">BEST</span>
+                <span id="vic-best" class="go-value">000000</span>
+              </div>
+              <div class="go-stat">
+                <span class="go-label">LEVEL 5</span>
+                <span id="vic-time" class="go-value">00:00</span>
+              </div>
+            </div>
+
+            <div id="vic-levels-list" class="vic-levels-list" aria-label="Sector best scores"></div>
+
+            <div class="gameover-actions">
+              <button id="vic-play-again-btn" class="start-btn start-btn--safe" type="button">
+                <span class="start-btn-icon" aria-hidden="true">↻</span>
+                <span>PLAY AGAIN</span>
+              </button>
+              <button id="vic-levels-btn" class="secondary-btn" type="button">
+                LEVELS
+              </button>
+              <button id="vic-menu-btn" class="secondary-btn" type="button">
+                TITLE MENU
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </main>
 
