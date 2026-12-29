@@ -21,6 +21,17 @@
       this.nextLevelBtn = document.getElementById("next-level-btn");
       this.lcMenuBtn = document.getElementById("lc-menu-btn");
       this.titleOverlay = document.getElementById("title-overlay");
+      this.briefingOverlay = document.getElementById("briefing-overlay");
+      this.briefingKickerEl = document.getElementById("briefing-kicker");
+      this.briefingTitleEl = document.getElementById("briefing-title");
+      this.briefingListEl = document.getElementById("briefing-list");
+      this.deployBtn = document.getElementById("deploy-btn");
+      this.bfBombsEl = document.getElementById("bf-bombs");
+      this.bfSafeEl = document.getElementById("bf-safe");
+      this.bfSwitchesEl = document.getElementById("bf-switches");
+      this.bfMovesEl = document.getElementById("bf-moves");
+      this.bfPushesEl = document.getElementById("bf-pushes");
+      this.bfTimeEl = document.getElementById("bf-time");
       this.gameOverOverlay = document.getElementById("gameover-overlay");
       this.gameOverKickerEl = document.getElementById("gameover-kicker");
       this.completeOverlay = document.getElementById("complete-overlay");
@@ -56,9 +67,12 @@
       this._lastPushesText = "";
     }
 
-    bindActions({ onStart, onRestart, onNextLevel, onMenu, onToggleSound }) {
+    bindActions({ onStart, onDeploy, onRestart, onNextLevel, onMenu, onToggleSound }) {
       if (this.startBtn) {
         this.startBtn.addEventListener("click", onStart);
+      }
+      if (this.deployBtn && onDeploy) {
+        this.deployBtn.addEventListener("click", onDeploy);
       }
       if (this.restartBtn && onRestart) {
         this.restartBtn.addEventListener("click", onRestart);
@@ -91,12 +105,16 @@
     }
 
     setScreen(gameState) {
+      const isBriefing = gameState === BombSweep.GameState.BRIEFING;
       const isPlaying = gameState === BombSweep.GameState.PLAYING;
       const isGameOver = gameState === BombSweep.GameState.GAME_OVER;
       const isComplete = gameState === BombSweep.GameState.LEVEL_COMPLETE;
 
       if (this.titleOverlay) {
-        this.titleOverlay.classList.toggle("is-hidden", isPlaying || isGameOver || isComplete);
+        this.titleOverlay.classList.toggle("is-hidden", isBriefing || isPlaying || isGameOver || isComplete);
+      }
+      if (this.briefingOverlay) {
+        this.briefingOverlay.classList.toggle("is-hidden", !isBriefing);
       }
       if (this.gameOverOverlay) {
         this.gameOverOverlay.classList.toggle("is-hidden", !isGameOver);
@@ -105,7 +123,7 @@
         this.completeOverlay.classList.toggle("is-hidden", !isComplete);
       }
       if (this.menuBtn) {
-        this.menuBtn.hidden = !isPlaying && !isGameOver && !isComplete;
+        this.menuBtn.hidden = !isBriefing && !isPlaying && !isGameOver && !isComplete;
       }
       if (this.statusDot) {
         this.statusDot.classList.toggle("is-active", isPlaying || isComplete);
@@ -116,10 +134,59 @@
           ? "CLEARED"
           : isGameOver
           ? "DETONATION"
+          : isBriefing
+          ? "BRIEFING"
           : isPlaying
           ? "ACTIVE"
           : "STANDBY";
       }
+    }
+
+    showBriefing(levelCfg) {
+      if (this.briefingKickerEl) {
+        this.briefingKickerEl.textContent = `LEVEL ${String(levelCfg.level).padStart(2, "0")} BRIEFING`;
+      }
+      if (this.briefingTitleEl) {
+        const parts = (levelCfg.name || "").split("—");
+        this.briefingTitleEl.textContent = (parts[1] || levelCfg.name || "SECTOR").trim();
+      }
+      if (this.bfBombsEl) {
+        this.bfBombsEl.textContent = `${levelCfg.bombs.length} BOMBS`;
+      }
+      if (this.bfSafeEl) {
+        this.bfSafeEl.textContent = `${levelCfg.safeZones.length} SAFE ZONES`;
+      }
+      if (this.bfSwitchesEl) {
+        const swCount = (levelCfg.switches || []).length;
+        this.bfSwitchesEl.hidden = swCount === 0;
+        this.bfSwitchesEl.textContent = `${swCount} ${swCount === 1 ? "SWITCH" : "SWITCHES"}`;
+      }
+      if (this.bfMovesEl) {
+        this.bfMovesEl.hidden = typeof levelCfg.moveLimit !== "number";
+        this.bfMovesEl.textContent = `${levelCfg.moveLimit} MOVES`;
+      }
+      if (this.bfPushesEl) {
+        this.bfPushesEl.hidden = typeof levelCfg.pushLimit !== "number";
+        this.bfPushesEl.textContent = `${levelCfg.pushLimit} PUSHES`;
+      }
+      if (this.bfTimeEl) {
+        this.bfTimeEl.textContent = `${levelCfg.timeLimit || 45}s LIMIT`;
+      }
+      if (this.briefingListEl && typeof document !== "undefined" && document.createElement) {
+        this.briefingListEl.innerHTML = "";
+        (levelCfg.briefing || []).forEach((line, idx) => {
+          const li = document.createElement("li");
+          const num = document.createElement("span");
+          num.className = "inst-step";
+          num.textContent = String(idx + 1);
+          const span = document.createElement("span");
+          span.textContent = line;
+          li.appendChild(num);
+          li.appendChild(span);
+          this.briefingListEl.appendChild(li);
+        });
+      }
+      this.setScreen(BombSweep.GameState.BRIEFING);
     }
 
     showLevelComplete({

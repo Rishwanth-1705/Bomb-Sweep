@@ -10,6 +10,7 @@
     constructor(options = {}) {
       this.onMove = options.onMove || (() => {});
       this.onStart = options.onStart || (() => {});
+      this.onDeploy = options.onDeploy || (() => {});
       this.onRestart = options.onRestart || (() => {});
       this.onNextLevel = options.onNextLevel || (() => {});
       this.onMenu = options.onMenu || (() => {});
@@ -115,6 +116,15 @@
       }
 
       if (!this.enabled) {
+        if (this.mode === BombSweep.GameState.BRIEFING) {
+          if (
+            !event.repeat &&
+            (code === "Enter" || code === "Space" || Boolean(BombSweep.Config.KEYS[code]))
+          ) {
+            this.onDeploy();
+          }
+          return;
+        }
         if ((code === "Enter" || code === "Space") && !event.repeat) {
           if (this.mode === BombSweep.GameState.LEVEL_COMPLETE) {
             this.onNextLevel();

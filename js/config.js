@@ -7,6 +7,7 @@
 
   BombSweep.GameState = Object.freeze({
     MENU: "MENU",
+    BRIEFING: "BRIEFING",
     PLAYING: "PLAYING",
     LEVEL_COMPLETE: "LEVEL_COMPLETE",
     GAME_OVER: "GAME_OVER",
@@ -94,6 +95,11 @@
         timeLimit: 52, // Tighter tactical run for 5 timed bombs & 2 blast gates
         moveLimit: 82, // Challenging but fair (optimal clean route = 67 moves)
         pushLimit: 26, // Challenging but fair (optimal clean route = 20 pushes)
+        briefing: [
+          "Push all 5 timed bombs onto glowing SAFE zones before any timer hits 0.",
+          "Step on cyan switch A or amber switch B to open or close their linked blast gates.",
+          "Watch your resource bars: you have 82 moves and 26 pushes — plan efficient routes!",
+        ],
         // Brand-new arena with 18 solid walls sealing West and East Safe Zone bays.
         walls: [
           [5, 0], [6, 0],
@@ -116,7 +122,7 @@
           [1, 6],
           [8, 5],
         ],
-        // Environmental switches that unlock linked blast gates (step on or push a bomb over).
+        // Environmental switches that toggle linked blast gates when stepped on by the player.
         switches: [
           { id: "sw-west", col: 4, row: 2, targetGate: "gate-west", color: "#38bdf8", label: "A" },
           { id: "sw-east", col: 7, row: 4, targetGate: "gate-east", color: "#f59e0b", label: "B" },
@@ -130,9 +136,53 @@
         bombs: [
           { col: 3, row: 3, timer: 16.0, radius: 2 }, // Push LEFT through Gate A -> [0, 3]
           { col: 4, row: 6, timer: 19.0, radius: 2 }, // Push RIGHT + DOWN -> [5, 7]
-          { col: 6, row: 4, timer: 22.0, radius: 2 }, // Push RIGHT over Switch B & Gate B -> [11, 4]
-          { col: 7, row: 3, timer: 25.0, radius: 2 }, // Open center lane -> any safe zone
-          { col: 10, row: 6, timer: 30.0, radius: 2 }, // South-east lane -> [5, 7]
+          { col: 6, row: 4, timer: 22.0, radius: 2 }, // Push DOWN x3 + LEFT -> [5, 7]
+          { col: 7, row: 3, timer: 25.0, radius: 2 }, // Push DOWN + RIGHT through Gate B -> [11, 4]
+          { col: 10, row: 6, timer: 30.0, radius: 2 }, // Push LEFT x5 + DOWN -> [5, 7]
+        ],
+      },
+      {
+        level: 3,
+        name: "SECTOR 03 — GAUNTLET",
+        spawn: { col: 5, row: 4 },
+        timeLimit: 56,
+        moveLimit: 78,
+        pushLimit: 26,
+        briefing: [
+          "Final sector: secure all 6 timed bombs before time, moves, or pushes run out.",
+          "Switch A unlocks the North vault. Bombs pushed onto safe zones are permanently disarmed.",
+          "Every second left on a bomb awards bonus speed points!",
+        ],
+        walls: [
+          [4, 0], [7, 0],
+          [4, 1], [7, 1],
+          [4, 2], [6, 2], [7, 2],
+          [1, 3], [10, 3],
+          [1, 5], [10, 5],
+          [3, 7], [8, 7],
+        ],
+        safeZones: [
+          [5, 0],
+          [0, 4],
+          [11, 4],
+        ],
+        crates: [
+          [2, 1], [9, 1],
+          [5, 7], [6, 7],
+        ],
+        switches: [
+          { id: "sw-north", col: 3, row: 3, targetGate: "gate-north", color: "#a78bfa", label: "A" },
+        ],
+        gates: [
+          { id: "gate-north", col: 5, row: 2, orientation: "vertical", color: "#a78bfa", label: "A" },
+        ],
+        bombs: [
+          { col: 5, row: 3, timer: 18.0, radius: 2 }, // Push UP through Gate A -> [5, 0]
+          { col: 3, row: 5, timer: 21.0, radius: 2 }, // Push UP + LEFT -> [0, 4]
+          { col: 8, row: 5, timer: 24.0, radius: 2 }, // Push UP + RIGHT -> [11, 4]
+          { col: 6, row: 4, timer: 28.0, radius: 2 }, // Push RIGHT -> [11, 4]
+          { col: 2, row: 4, timer: 32.0, radius: 2 }, // Push LEFT -> [0, 4]
+          { col: 9, row: 4, timer: 36.0, radius: 2 }, // Push RIGHT -> [11, 4]
         ],
       },
     ],

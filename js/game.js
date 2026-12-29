@@ -25,6 +25,7 @@
       this.input = new BombSweep.InputManager({
         onMove: (dx, dy, dir, isFreshTap) => this._handleMove(dx, dy, dir, isFreshTap),
         onStart: () => this.startGame(),
+        onDeploy: () => this.deployLevel(),
         onRestart: () => this.restartGame(),
         onNextLevel: () => this.nextLevel(),
         onMenu: () => this.returnToMenu(),
@@ -64,6 +65,7 @@
     init() {
       this.hud.bindActions({
         onStart: () => this.startGame(),
+        onDeploy: () => this.deployLevel(),
         onRestart: () => this.restartGame(),
         onNextLevel: () => this.nextLevel(),
         onMenu: () => this.returnToMenu(),
@@ -124,6 +126,29 @@
         this.levelStartScore = 0;
         this._resetRunState(0);
       }
+
+      const levelCfg = levels[this.levelIndex];
+      if (levelCfg.briefing && levelCfg.briefing.length > 0) {
+        // Pause timers and show clear sector instructions before play starts
+        this.state = BombSweep.GameState.BRIEFING;
+        this.input.setMode(this.state);
+        this.input.setMovementEnabled(false);
+        this.hud.showBriefing(levelCfg);
+        this._syncHud();
+        return;
+      }
+
+      this.state = BombSweep.GameState.PLAYING;
+      this.input.setMode(this.state);
+      this.input.setMovementEnabled(true);
+      this.hud.setScreen(this.state);
+      this._syncHud();
+      this.sound.playStart();
+    }
+
+    deployLevel() {
+      if (this.state !== BombSweep.GameState.BRIEFING) return;
+      this.sound.unlock();
       this.state = BombSweep.GameState.PLAYING;
       this.input.setMode(this.state);
       this.input.setMovementEnabled(true);
@@ -434,7 +459,7 @@
         } else {
           this.elapsedSeconds += dt;
           this.timeRemaining = Math.max(0, this.timeRemaining - dt);
-          if (this.timeRemaining <= 0) {
+          if (this.timeRemaining <= 0 && !this._hasSecuringBomb()) {
             this._triggerTimeoutGameOver();
           }
 

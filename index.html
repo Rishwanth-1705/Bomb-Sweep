@@ -120,6 +120,31 @@
           </div>
         </div>
 
+        <!-- Level Briefing Overlay (shown before levels with special instructions) -->
+        <div id="briefing-overlay" class="title-overlay is-hidden" role="dialog" aria-labelledby="briefing-title">
+          <div class="title-card title-card--briefing">
+            <div class="hazard-bar" aria-hidden="true"></div>
+            <p id="briefing-kicker" class="title-kicker">LEVEL 02 BRIEFING</p>
+            <h2 id="briefing-title" class="game-title game-title--compact">SWITCHYARD</h2>
+
+            <div id="briefing-badges" class="briefing-badges" aria-label="Sector parameters">
+              <span id="bf-bombs" class="bf-badge bf-badge--amber">5 BOMBS</span>
+              <span id="bf-safe" class="bf-badge bf-badge--safe">3 SAFE ZONES</span>
+              <span id="bf-switches" class="bf-badge bf-badge--cyan">2 SWITCHES</span>
+              <span id="bf-moves" class="bf-badge">82 MOVES</span>
+              <span id="bf-pushes" class="bf-badge">26 PUSHES</span>
+              <span id="bf-time" class="bf-badge">52s LIMIT</span>
+            </div>
+
+            <ul id="briefing-list" class="instructions-list" aria-label="Level instructions"></ul>
+
+            <button id="deploy-btn" class="start-btn" type="button">
+              <span class="start-btn-icon" aria-hidden="true">▶</span>
+              <span>START LEVEL</span>
+            </button>
+          </div>
+        </div>
+
         <!-- Game Over Overlay -->
         <div id="gameover-overlay" class="title-overlay is-hidden" role="dialog" aria-labelledby="gameover-title">
           <div class="title-card title-card--danger">
