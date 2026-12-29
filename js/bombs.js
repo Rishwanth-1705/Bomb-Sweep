@@ -112,6 +112,9 @@
       if (grid.isCrate(destCol, destRow)) {
         return { allowed: false, reason: "crate", destCol, destRow };
       }
+      if (grid.isGateClosed && grid.isGateClosed(destCol, destRow)) {
+        return { allowed: false, reason: "gate", destCol, destRow };
+      }
       if (this.hasBombAt(destCol, destRow)) {
         return { allowed: false, reason: "bomb", destCol, destRow };
       }
@@ -186,6 +189,10 @@
           if (grid.isWall(col, row)) {
             blockedWalls.push({ col, row, dx, dy });
             break; // Solid walls stop the blast wave completely
+          }
+
+          if (grid.isGateClosed && grid.isGateClosed(col, row)) {
+            break; // Closed armored blast gates shield what's behind them
           }
 
           if (grid.isCrate(col, row)) {
@@ -841,6 +848,10 @@
           vRot: 0,
         });
       }
+    }
+
+    spawnStatusPopup(col, row, text, color, subText = "") {
+      this._spawnPopup(col, row, text, color, subText);
     }
 
     _spawnPopup(col, row, text, color, subText = "") {

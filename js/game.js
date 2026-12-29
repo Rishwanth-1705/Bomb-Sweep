@@ -210,7 +210,9 @@
       this.grid.resetTiles(
         levelCfg.walls || [],
         levelCfg.crates || [],
-        levelCfg.safeZones || []
+        levelCfg.safeZones || [],
+        levelCfg.switches || [],
+        levelCfg.gates || []
       );
       this.bombs.spawnFromLevel(levelCfg.bombs || [], this.grid);
       this.totalBombs = this.bombs.getActiveCount();
@@ -250,6 +252,34 @@
      */
     _onPlayerStep(col, row) {
       this.grid.markVisited(col, row);
+
+      // Activate environmental switches when stepped on by the player
+      const swResult = this.grid.activateSwitchAt(
+        col,
+        row,
+        this.player.getGridPosition(),
+        this.bombs
+      );
+      if (swResult.triggered) {
+        if (swResult.blocked) {
+          this.sound.playBump();
+          this.bombs.spawnStatusPopup(
+            swResult.gateCol,
+            swResult.gateRow,
+            `GATE ${swResult.label} BLOCKED`,
+            "#ff8066"
+          );
+        } else {
+          this.sound.playSwitch();
+          this.bombs.spawnStatusPopup(
+            swResult.gateCol,
+            swResult.gateRow,
+            `GATE ${swResult.label} ${swResult.open ? "OPEN" : "SHUT"}`,
+            swResult.open ? swResult.color : "#ffc461"
+          );
+        }
+      }
+
       this._syncHud();
     }
 

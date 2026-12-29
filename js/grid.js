@@ -14,6 +14,9 @@
       this.collisionFlashes = [];
       this.wallFlashes = [];
       this.safeZonePulses = [];
+      this.switches = [];
+      this.gates = [];
+      this.switchPulses = [];
       this.metrics = {
         cellSize: 56,
         originX: 0,
@@ -24,7 +27,13 @@
       this.resetTiles();
     }
 
-    resetTiles(wallCoords = [], crateCoords = [], safeZoneCoords = []) {
+    resetTiles(
+      wallCoords = [],
+      crateCoords = [],
+      safeZoneCoords = [],
+      switchConfigs = [],
+      gateConfigs = []
+    ) {
       const wallSet = new Set(wallCoords.map(([c, r]) => `${c},${r}`));
       const crateSet = new Set(crateCoords.map(([c, r]) => `${c},${r}`));
       const safeSet = new Set(safeZoneCoords.map(([c, r]) => `${c},${r}`));
@@ -32,6 +41,33 @@
       this.collisionFlashes = [];
       this.wallFlashes = [];
       this.safeZonePulses = [];
+      this.switchPulses = [];
+
+      this.gates = gateConfigs.map((g) => ({
+        id: g.id,
+        col: g.col,
+        row: g.row,
+        orientation: g.orientation || "vertical",
+        color: g.color || "#38bdf8",
+        label: g.label || "A",
+        open: Boolean(g.initialOpen),
+        openProgress: g.initialOpen ? 1 : 0,
+        jamTimer: 0,
+      }));
+
+      this.switches = switchConfigs.map((sw) => {
+        const linked = this.gates.find((g) => g.id === sw.targetGate);
+        return {
+          id: sw.id,
+          col: sw.col,
+          row: sw.row,
+          targetGate: sw.targetGate,
+          color: sw.color || "#38bdf8",
+          label: sw.label || "A",
+          active: linked ? linked.open : false,
+          depress: 0, // Visual press animation [0..1]
+        };
+      });
 
       for (let row = 0; row < this.rows; row++) {
         const rowData = [];
@@ -53,6 +89,82 @@
         }
         this.tiles.push(rowData);
       }
+    }
+
+    getSwitchAt(col, row) {
+      return this.switches.find((sw) => sw.col === col && sw.row === row) || null;
+    }
+
+    getGateAt(col, row) {
+      return this.gates.find((g) => g.col === col && g.row === row) || null;
+    }
+
+    isGateClosed(col, row) {
+      const gate = this.getGateAt(col, row);
+      return Boolean(gate && !gate.open);
+    }
+
+    /**
+     * Activates/toggles a switch when the player steps on it.
+     * Safety guard: prevents closing a barrier while a bomb or the player occupies it.
+     */
+    activateSwitchAt(col, row, playerPos = null, bombManager = null) {
+      const sw = this.getSwitchAt(col, row);
+      if (!sw) return { triggered: false };
+
+      sw.depress = 1;
+      const gate = this.gates.find((g) => g.id === sw.targetGate);
+      if (!gate) return { triggered: false };
+
+      const willOpen = !gate.open;
+
+      // Safety guard against crushing a bomb or the player when closing a gate
+      if (!willOpen) {
+        const occupiedByBomb = Boolean(bombManager && bombManager.hasBombAt(gate.col, gate.row));
+        const occupiedByPlayer = Boolean(
+          playerPos && playerPos.col === gate.col && playerPos.row === gate.row
+        );
+        if (occupiedByBomb || occupiedByPlayer) {
+          gate.jamTimer = 0.5;
+          this.switchPulses.push({
+            col: gate.col,
+            row: gate.row,
+            color: "#ff6b57",
+            age: 0,
+            duration: 0.45,
+          });
+          return {
+            triggered: true,
+            blocked: true,
+            open: true,
+            label: gate.label,
+            color: "#ff6b57",
+            swCol: sw.col,
+            swRow: sw.row,
+            gateCol: gate.col,
+            gateRow: gate.row,
+          };
+        }
+      }
+
+      gate.open = willOpen;
+      sw.active = gate.open;
+      this.switchPulses.push(
+        { col: sw.col, row: sw.row, color: sw.color, age: 0, duration: 0.5 },
+        { col: gate.col, row: gate.row, color: gate.color, age: 0, duration: 0.6 }
+      );
+
+      return {
+        triggered: true,
+        blocked: false,
+        open: gate.open,
+        label: gate.label,
+        color: gate.color,
+        swCol: sw.col,
+        swRow: sw.row,
+        gateCol: gate.col,
+        gateRow: gate.row,
+      };
     }
 
     isSafeZone(col, row) {
@@ -80,7 +192,7 @@
 
     isWalkable(col, row, bombManager = null) {
       if (!this.inBounds(col, row)) return false;
-      if (this.isWall(col, row) || this.isCrate(col, row)) return false;
+      if (this.isWall(col, row) || this.isCrate(col, row) || this.isGateClosed(col, row)) return false;
       if (bombManager && bombManager.hasBombAt(col, row)) return false;
       return true;
     }
@@ -122,6 +234,9 @@
       }
       if (this.isCrate(targetCol, targetRow)) {
         return { allowed: false, reason: "crate", col: targetCol, row: targetRow };
+      }
+      if (this.isGateClosed(targetCol, targetRow)) {
+        return { allowed: false, reason: "gate", col: targetCol, row: targetRow };
       }
       if (bombManager && bombManager.hasBombAt(targetCol, targetRow)) {
         // Player can attempt to push this bomb via BombManager.tryPush().
@@ -173,6 +288,34 @@
         sp.age += dt;
         if (sp.age >= sp.duration) {
           this.safeZonePulses.splice(i, 1);
+        }
+      }
+
+      // Smoothly slide blast gates open/closed and decay switch feedback
+      for (const gate of this.gates) {
+        const target = gate.open ? 1 : 0;
+        const speed = 7.5;
+        if (gate.openProgress < target) {
+          gate.openProgress = Math.min(target, gate.openProgress + dt * speed);
+        } else if (gate.openProgress > target) {
+          gate.openProgress = Math.max(target, gate.openProgress - dt * speed);
+        }
+        if (gate.jamTimer > 0) {
+          gate.jamTimer = Math.max(0, gate.jamTimer - dt);
+        }
+      }
+
+      for (const sw of this.switches) {
+        if (sw.depress > 0) {
+          sw.depress = Math.max(0, sw.depress - dt * 4.5);
+        }
+      }
+
+      for (let i = this.switchPulses.length - 1; i >= 0; i--) {
+        const sp = this.switchPulses[i];
+        sp.age += dt;
+        if (sp.age >= sp.duration) {
+          this.switchPulses.splice(i, 1);
         }
       }
     }
@@ -358,7 +501,15 @@
         }
       }
 
-      // Render safe zone celebration surges, wall heat flashes, and collision feedback
+      // Render switch-to-gate floor conduit lines beneath plates/gates
+      this._renderPowerConduits(ctx, time);
+
+      // Render floor switches and animated blast gates
+      this._renderSwitches(ctx, time);
+      this._renderGates(ctx, colors, time);
+
+      // Render safe zone/switch celebration surges, wall heat flashes, and collision feedback
+      this._renderSwitchPulses(ctx);
       this._renderSafeZonePulses(ctx, colors);
       this._renderWallHeatFlashes(ctx, colors);
       this._renderCollisionFlashes(ctx, colors);
@@ -596,6 +747,212 @@
       ctx.restore();
     }
 
+    _renderPowerConduits(ctx, time) {
+      if (this.switches.length === 0 || this.gates.length === 0) return;
+
+      ctx.save();
+      for (const sw of this.switches) {
+        const gate = this.gates.find((g) => g.id === sw.targetGate);
+        if (!gate) continue;
+
+        const a = this.cellToWorldCenter(sw.col, sw.row);
+        const b = this.cellToWorldCenter(gate.col, gate.row);
+        const elbowX = b.x;
+        const elbowY = a.y;
+
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(elbowX, elbowY);
+        ctx.lineTo(b.x, b.y);
+
+        // Dark recessed cable groove
+        ctx.strokeStyle = "rgba(10, 14, 13, 0.55)";
+        ctx.lineWidth = 6;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.stroke();
+
+        // Colored power signal trace (bright animated flow when open)
+        ctx.strokeStyle = sw.color;
+        ctx.globalAlpha = gate.open ? 0.78 : 0.34;
+        ctx.lineWidth = gate.open ? 2.6 : 1.8;
+        ctx.setLineDash([7, 7]);
+        ctx.lineDashOffset = gate.open ? -time * 34 : 0;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
+      ctx.restore();
+    }
+
+    _renderSwitches(ctx, time) {
+      if (this.switches.length === 0) return;
+
+      const { cellSize, originX, originY } = this.metrics;
+      const gap = BombSweep.Config.GRID.tileGap;
+      const size = cellSize - gap;
+
+      ctx.save();
+      for (const sw of this.switches) {
+        const x = originX + sw.col * cellSize + gap / 2;
+        const y = originY + sw.row * cellSize + gap / 2;
+        const cx = x + size / 2;
+        const cy = y + size / 2;
+        const pulse = 0.5 + 0.5 * Math.sin(time * 4.2);
+
+        // Outer metallic switch plate recess
+        ctx.fillStyle = "#19201f";
+        this._roundRect(ctx, x + 5, y + 5, size - 10, size - 10, 6);
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = sw.active ? sw.color : "rgba(180, 195, 190, 0.35)";
+        ctx.stroke();
+
+        // Inner tactile pressure pad
+        const padSize = size * (0.56 - sw.depress * 0.05);
+        const padOffset = (size - padSize) / 2;
+        ctx.fillStyle = sw.active ? sw.color : "#34423f";
+        ctx.shadowColor = sw.active ? sw.color : "transparent";
+        ctx.shadowBlur = sw.active ? 10 + pulse * 6 : 0;
+        this._roundRect(ctx, x + padOffset, y + padOffset + sw.depress * 2, padSize, padSize, 5);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = sw.active ? "#eaffff" : sw.color;
+        ctx.stroke();
+
+        // Switch label (A / B)
+        const fontSize = Math.max(10, Math.min(14, Math.floor(cellSize * 0.25)));
+        ctx.font = `700 ${fontSize}px "JetBrains Mono", Consolas, monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = sw.active ? "#0d1719" : "#f2f6f4";
+        ctx.fillText(sw.label, cx, cy + sw.depress * 2 + 0.5);
+
+        // Tiny status indicator pip at top corner of tile
+        ctx.fillStyle = sw.active ? "#6dffbf" : "#ff8c5a";
+        ctx.beginPath();
+        ctx.arc(x + size - 9, y + 9, Math.max(2.2, cellSize * 0.042), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _renderGates(ctx, colors, time) {
+      if (this.gates.length === 0) return;
+
+      const { cellSize, originX, originY } = this.metrics;
+      const gap = BombSweep.Config.GRID.tileGap;
+      const size = cellSize - gap;
+
+      ctx.save();
+      for (const gate of this.gates) {
+        const x = originX + gate.col * cellSize + gap / 2;
+        const y = originY + gate.row * cellSize + gap / 2;
+        const cx = x + size / 2;
+        const cy = y + size / 2;
+        const isJammed = gate.jamTimer > 0;
+        const shakeX = isJammed ? Math.sin(time * 60) * 2.5 : 0;
+
+        // Recessed floor doorway track
+        ctx.fillStyle = "rgba(12, 16, 15, 0.55)";
+        this._roundRect(ctx, x + 2, y + 2, size - 4, size - 4, 4);
+        ctx.fill();
+
+        // When open, faint pass-through chevrons along the unlocked lane
+        if (gate.openProgress > 0.25) {
+          ctx.strokeStyle = gate.color;
+          ctx.globalAlpha = gate.openProgress * 0.4;
+          ctx.lineWidth = 1.6;
+          this._roundRect(ctx, x + 4, y + 4, size - 8, size - 8, 4);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        // Animated retracting double-leaf armored blast door
+        const closedRatio = 1 - gate.openProgress;
+        if (closedRatio > 0.02) {
+          const doorColor = isJammed ? "#ff6b57" : gate.color;
+
+          if (gate.orientation === "vertical") {
+            const leafH = (size / 2 - 2) * closedRatio;
+            // Top leaf retracting upward
+            ctx.fillStyle = colors.gatePanel;
+            ctx.strokeStyle = colors.gateFrame;
+            ctx.lineWidth = 1.5;
+            this._roundRect(ctx, x + 4 + shakeX, y + 2, size - 8, leafH, 3);
+            ctx.fill();
+            ctx.stroke();
+
+            // Bottom leaf retracting downward
+            this._roundRect(ctx, x + 4 + shakeX, y + size - 2 - leafH, size - 8, leafH, 3);
+            ctx.fill();
+            ctx.stroke();
+
+            // Glowing locking energy bar across the seam
+            ctx.fillStyle = doorColor;
+            ctx.shadowColor = doorColor;
+            ctx.shadowBlur = 8;
+            ctx.fillRect(x + 8 + shakeX, y + 4, Math.max(0, size - 16), Math.min(4, leafH));
+            ctx.fillRect(x + 8 + shakeX, y + size - 4 - Math.min(4, leafH), Math.max(0, size - 16), Math.min(4, leafH));
+            ctx.shadowBlur = 0;
+          } else {
+            const leafW = (size / 2 - 2) * closedRatio;
+            ctx.fillStyle = colors.gatePanel;
+            ctx.strokeStyle = colors.gateFrame;
+            ctx.lineWidth = 1.5;
+            this._roundRect(ctx, x + 2, y + 4 + shakeX, leafW, size - 8, 3);
+            ctx.fill();
+            ctx.stroke();
+
+            this._roundRect(ctx, x + size - 2 - leafW, y + 4 + shakeX, leafW, size - 8, 3);
+            ctx.fill();
+            ctx.stroke();
+          }
+
+          // Center emblem showing matching switch letter
+          if (closedRatio > 0.55) {
+            const r = Math.max(8, cellSize * 0.16);
+            ctx.fillStyle = "#18201f";
+            ctx.strokeStyle = doorColor;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(cx + shakeX, cy, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            const fontSize = Math.max(9, Math.min(12, Math.floor(cellSize * 0.2)));
+            ctx.font = `700 ${fontSize}px "JetBrains Mono", Consolas, monospace`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillStyle = doorColor;
+            ctx.fillText(gate.label, cx + shakeX, cy + 0.5);
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    _renderSwitchPulses(ctx) {
+      if (this.switchPulses.length === 0) return;
+
+      const { cellSize } = this.metrics;
+      ctx.save();
+      for (const sp of this.switchPulses) {
+        const t = Math.min(1, sp.age / sp.duration);
+        const easeOut = 1 - Math.pow(1 - t, 3);
+        const pos = this.cellToWorldCenter(sp.col, sp.row);
+        ctx.strokeStyle = sp.color;
+        ctx.globalAlpha = (1 - t) * 0.85;
+        ctx.lineWidth = Math.max(1.5, (1 - t) * 4.5);
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, cellSize * (0.24 + easeOut * 0.85), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     _renderSafeZonePulses(ctx, colors) {
       if (this.safeZonePulses.length === 0) return;
 
@@ -689,8 +1046,8 @@
         }
         ctx.stroke();
 
-        // Highlight blocked interior wall, crate, or bomb tile subtly
-        if (f.reason === "wall" || f.reason === "crate" || f.reason === "bomb") {
+        // Highlight blocked interior wall, crate, gate, or bomb tile subtly
+        if (f.reason === "wall" || f.reason === "crate" || f.reason === "gate" || f.reason === "bomb") {
           const wx = originX + (f.fromCol + f.dx) * cellSize + gap / 2;
           const wy = originY + (f.fromRow + f.dy) * cellSize + gap / 2;
           ctx.globalAlpha = alpha * 0.28;
