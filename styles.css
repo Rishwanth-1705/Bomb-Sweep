@@ -798,6 +798,10 @@ kbd {
   letter-spacing: 0.08em;
 }
 
+.bd-row[hidden] {
+  display: none;
+}
+
 .bd-label {
   color: var(--text-muted);
 }

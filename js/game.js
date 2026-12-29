@@ -44,6 +44,7 @@
       this.totalBombs = 0;
       this.basePointsTotal = 0;
       this.speedBonusTotal = 0;
+      this.efficiencyBonusAwarded = 0;
       this.clearBonusAwarded = 0;
       this.pendingGameOver = false;
       this.gameOverTimer = 0;
@@ -238,8 +239,14 @@
 
       this.pendingLevelComplete = true;
       this.levelCompleteTimer = BombSweep.Config.BOMB.levelCompleteDelay;
-      this.clearBonusAwarded = BombSweep.Config.SCORE.levelClearBonus;
-      this.score += this.clearBonusAwarded;
+
+      const scoreCfg = BombSweep.Config.SCORE;
+      const moveEff = this.moveLimit !== null ? Math.max(0, this.movesRemaining) * scoreCfg.moveBonus : 0;
+      const pushEff = this.pushLimit !== null ? Math.max(0, this.pushesRemaining) * scoreCfg.pushBonus : 0;
+      this.efficiencyBonusAwarded = moveEff + pushEff;
+      this.clearBonusAwarded = scoreCfg.levelClearBonus;
+      this.score += this.efficiencyBonusAwarded + this.clearBonusAwarded;
+
       this.input.setMovementEnabled(false);
       this.sound.playAllSecured();
       this.hud.setStatus("ALL SECURED", "active");
@@ -266,6 +273,7 @@
       this.bombsSecured = 0;
       this.basePointsTotal = 0;
       this.speedBonusTotal = 0;
+      this.efficiencyBonusAwarded = 0;
       this.clearBonusAwarded = 0;
       this.pendingGameOver = false;
       this.gameOverTimer = 0;
@@ -488,6 +496,9 @@
               totalBombs: this.totalBombs,
               basePoints: this.basePointsTotal,
               speedBonus: this.speedBonusTotal,
+              efficiencyBonus: this.efficiencyBonusAwarded,
+              movesLeft: this.moveLimit !== null ? this.movesRemaining : null,
+              pushesLeft: this.pushLimit !== null ? this.pushesRemaining : null,
               clearBonus: this.clearBonusAwarded,
               totalScore: this.score,
               elapsedSeconds: this.elapsedSeconds,

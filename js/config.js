@@ -55,6 +55,8 @@
       speedBonusPerSecond: 20,   // Bonus points per second remaining when secured quickly
       fastSaveRatio: 0.55,       // Remaining/duration ratio threshold labeled as "FAST SAVE"
       levelClearBonus: 500,      // Bonus awarded when all bombs in a level are secured
+      moveBonus: 10,             // Efficiency bonus per unused move on limited-resource levels
+      pushBonus: 25,             // Efficiency bonus per unused push on limited-resource levels
     },
 
     LEVELS: [
@@ -211,6 +213,76 @@
           { col: 6, row: 4, timer: 32.0, radius: 2, zoneId: "E", color: "#f59e0b", label: "E" }, // #4 Past Barrier
           { col: 2, row: 4, timer: 36.0, radius: 2, zoneId: "W", color: "#38bdf8", label: "W" }, // #5 West
           { col: 8, row: 5, timer: 42.0, radius: 2, zoneId: "E", color: "#f59e0b", label: "E" }, // #6 East South
+        ],
+      },
+      {
+        level: 4,
+        name: "SECTOR 04 — OMEGA CORE",
+        spawn: { col: 5, row: 4 },
+        timeLimit: 72,
+        moveLimit: 92,
+        pushLimit: 30,
+        briefing: [
+          "Bonus finale unlocked! Dual vaults, 2 moving barriers, and 6 color-matched bombs.",
+          "Switch A unlocks the North (N) vault; Switch B unlocks the South (S) vault.",
+          "Grab the +10s TIME, SPEED, and FREEZE power-ups to clear the core with bonus points!",
+        ],
+        walls: [
+          [4, 0], [7, 0],
+          [4, 1], [6, 1], [7, 1],
+          [4, 6], [6, 6], [7, 6],
+          [4, 7], [7, 7],
+          [1, 3], [10, 3],
+          [1, 5], [10, 5],
+        ],
+        safeZones: [
+          { col: 5, row: 0, zoneId: "N", color: "#a78bfa", label: "N" },
+          { col: 5, row: 7, zoneId: "S", color: "#34d399", label: "S" },
+          { col: 0, row: 4, zoneId: "W", color: "#38bdf8", label: "W" },
+          { col: 11, row: 4, zoneId: "E", color: "#f59e0b", label: "E" },
+        ],
+        crates: [
+          [2, 1], [9, 1],
+          [2, 6], [9, 6],
+        ],
+        switches: [
+          { id: "sw-omega-n", col: 3, row: 2, targetGate: "gate-omega-n", color: "#a78bfa", label: "A" },
+          { id: "sw-omega-s", col: 8, row: 5, targetGate: "gate-omega-s", color: "#34d399", label: "B" },
+        ],
+        gates: [
+          { id: "gate-omega-n", col: 5, row: 1, orientation: "vertical", color: "#a78bfa", label: "A" },
+          { id: "gate-omega-s", col: 5, row: 6, orientation: "vertical", color: "#34d399", label: "B" },
+        ],
+        movingBarriers: [
+          {
+            id: "mb-omega-w",
+            startCol: 3, startRow: 3,
+            endCol: 3, endRow: 5,
+            moveDuration: 0.4,
+            pauseDuration: 0.6,
+            color: "#ff6b57",
+          },
+          {
+            id: "mb-omega-e",
+            startCol: 8, startRow: 2,
+            endCol: 8, endRow: 4,
+            moveDuration: 0.4,
+            pauseDuration: 0.6,
+            color: "#ff6b57",
+          },
+        ],
+        powerUps: [
+          { col: 2, row: 2, type: "time", bonusSeconds: 10, bombBonus: 5 },
+          { col: 6, row: 3, type: "speed", duration: 6.0 },
+          { col: 9, row: 5, type: "freeze", duration: 5.0 },
+        ],
+        bombs: [
+          { col: 5, row: 2, timer: 18.0, radius: 2, zoneId: "N", color: "#a78bfa", label: "N" }, // North Vault
+          { col: 5, row: 5, timer: 23.0, radius: 2, zoneId: "S", color: "#34d399", label: "S" }, // South Vault
+          { col: 2, row: 4, timer: 28.0, radius: 2, zoneId: "W", color: "#38bdf8", label: "W" }, // West Bay
+          { col: 9, row: 4, timer: 32.0, radius: 2, zoneId: "E", color: "#f59e0b", label: "E" }, // East Bay
+          { col: 4, row: 4, timer: 38.0, radius: 2, zoneId: "W", color: "#38bdf8", label: "W" }, // West Center
+          { col: 6, row: 4, timer: 42.0, radius: 2, zoneId: "E", color: "#f59e0b", label: "E" }, // East Center
         ],
       },
     ],

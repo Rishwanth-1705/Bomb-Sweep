@@ -41,6 +41,9 @@
       this.lcSecuredEl = document.getElementById("lc-secured");
       this.lcBaseEl = document.getElementById("lc-base");
       this.lcSpeedEl = document.getElementById("lc-speed");
+      this.lcEffRowEl = document.getElementById("lc-eff-row");
+      this.lcResourcesEl = document.getElementById("lc-resources");
+      this.lcEfficiencyEl = document.getElementById("lc-efficiency");
       this.lcClearEl = document.getElementById("lc-clear");
       this.lcTimeEl = document.getElementById("lc-time");
       this.lcTotalEl = document.getElementById("lc-total");
@@ -199,6 +202,9 @@
       totalBombs,
       basePoints,
       speedBonus,
+      efficiencyBonus = 0,
+      movesLeft = null,
+      pushesLeft = null,
       clearBonus,
       totalScore,
       elapsedSeconds,
@@ -229,6 +235,18 @@
       }
       if (this.lcSpeedEl) {
         this.lcSpeedEl.textContent = `+${speedBonus}`;
+      }
+      if (this.lcEffRowEl) {
+        const showEff = movesLeft !== null || pushesLeft !== null;
+        this.lcEffRowEl.hidden = !showEff;
+        if (showEff) {
+          if (this.lcResourcesEl) {
+            this.lcResourcesEl.textContent = `${movesLeft ?? 0}M · ${pushesLeft ?? 0}P`;
+          }
+          if (this.lcEfficiencyEl) {
+            this.lcEfficiencyEl.textContent = `+${efficiencyBonus}`;
+          }
+        }
       }
       if (this.lcClearEl) {
         this.lcClearEl.textContent = `+${clearBonus}`;
