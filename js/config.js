@@ -7,8 +7,10 @@
 
   BombSweep.GameState = Object.freeze({
     MENU: "MENU",
+    LEVEL_SELECT: "LEVEL_SELECT",
     BRIEFING: "BRIEFING",
     PLAYING: "PLAYING",
+    PAUSED: "PAUSED",
     LEVEL_COMPLETE: "LEVEL_COMPLETE",
     GAME_OVER: "GAME_OVER",
   });

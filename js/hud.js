@@ -8,13 +8,27 @@
   class HudController {
     constructor() {
       this.scoreEl = document.getElementById("hud-score");
+      this.bestEl = document.getElementById("hud-best");
+      this.titleBestEl = document.getElementById("title-best-score");
       this.timerEl = document.getElementById("hud-timer");
       this.levelEl = document.getElementById("hud-level");
       this.bombsEl = document.getElementById("hud-bombs");
       this.securedEl = document.getElementById("hud-secured");
+      this.pauseBtn = document.getElementById("pause-btn");
+      this.hudRestartBtn = document.getElementById("hud-restart-btn");
+      this.musicBtn = document.getElementById("music-btn");
       this.soundBtn = document.getElementById("sound-btn");
       this.menuBtn = document.getElementById("menu-btn");
       this.startBtn = document.getElementById("start-btn");
+      this.selectLevelBtn = document.getElementById("select-level-btn");
+      this.levelSelectOverlay = document.getElementById("level-select-overlay");
+      this.levelGridEl = document.getElementById("level-grid");
+      this.lsBackBtn = document.getElementById("ls-back-btn");
+      this.pauseOverlay = document.getElementById("pause-overlay");
+      this.resumeBtn = document.getElementById("resume-btn");
+      this.pauseRestartBtn = document.getElementById("pause-restart-btn");
+      this.pauseLevelsBtn = document.getElementById("pause-levels-btn");
+      this.pauseMenuBtn = document.getElementById("pause-menu-btn");
       this.restartBtn = document.getElementById("restart-btn");
       this.goMenuBtn = document.getElementById("go-menu-btn");
       this.playAgainBtn = document.getElementById("play-again-btn");
@@ -74,34 +88,110 @@
       this._lastPushesText = "";
     }
 
-    bindActions({ onStart, onDeploy, onRestart, onNextLevel, onMenu, onToggleSound }) {
-      if (this.startBtn) {
-        this.startBtn.addEventListener("click", onStart);
-      }
-      if (this.deployBtn && onDeploy) {
-        this.deployBtn.addEventListener("click", onDeploy);
-      }
-      if (this.restartBtn && onRestart) {
-        this.restartBtn.addEventListener("click", onRestart);
-      }
-      if (this.goMenuBtn) {
-        this.goMenuBtn.addEventListener("click", onMenu);
-      }
-      if (this.nextLevelBtn && onNextLevel) {
-        this.nextLevelBtn.addEventListener("click", onNextLevel);
-      }
-      if (this.playAgainBtn && onRestart) {
-        this.playAgainBtn.addEventListener("click", onRestart);
-      }
-      if (this.lcMenuBtn) {
-        this.lcMenuBtn.addEventListener("click", onMenu);
-      }
-      if (this.menuBtn) {
-        this.menuBtn.addEventListener("click", onMenu);
-      }
-      if (this.soundBtn && onToggleSound) {
-        this.soundBtn.addEventListener("click", onToggleSound);
-      }
+    bindActions({
+      onStart,
+      onOpenLevelSelect,
+      onCloseLevelSelect,
+      onSelectLevel,
+      onTogglePause,
+      onDeploy,
+      onRestart,
+      onNextLevel,
+      onMenu,
+      onToggleSound,
+      onToggleMusic,
+    }) {
+      this._onSelectLevel = onSelectLevel || (() => {});
+      if (this.startBtn) this.startBtn.addEventListener("click", onStart);
+      if (this.selectLevelBtn && onOpenLevelSelect) this.selectLevelBtn.addEventListener("click", onOpenLevelSelect);
+      if (this.lsBackBtn && onCloseLevelSelect) this.lsBackBtn.addEventListener("click", onCloseLevelSelect);
+      if (this.pauseBtn && onTogglePause) this.pauseBtn.addEventListener("click", onTogglePause);
+      if (this.resumeBtn && onTogglePause) this.resumeBtn.addEventListener("click", onTogglePause);
+      if (this.hudRestartBtn && onRestart) this.hudRestartBtn.addEventListener("click", onRestart);
+      if (this.pauseRestartBtn && onRestart) this.pauseRestartBtn.addEventListener("click", onRestart);
+      if (this.pauseLevelsBtn && onOpenLevelSelect) this.pauseLevelsBtn.addEventListener("click", onOpenLevelSelect);
+      if (this.pauseMenuBtn) this.pauseMenuBtn.addEventListener("click", onMenu);
+      if (this.deployBtn && onDeploy) this.deployBtn.addEventListener("click", onDeploy);
+      if (this.restartBtn && onRestart) this.restartBtn.addEventListener("click", onRestart);
+      if (this.goMenuBtn) this.goMenuBtn.addEventListener("click", onMenu);
+      if (this.nextLevelBtn && onNextLevel) this.nextLevelBtn.addEventListener("click", onNextLevel);
+      if (this.playAgainBtn && onRestart) this.playAgainBtn.addEventListener("click", onRestart);
+      if (this.lcMenuBtn) this.lcMenuBtn.addEventListener("click", onMenu);
+      if (this.menuBtn) this.menuBtn.addEventListener("click", onMenu);
+      if (this.soundBtn && onToggleSound) this.soundBtn.addEventListener("click", onToggleSound);
+      if (this.musicBtn && onToggleMusic) this.musicBtn.addEventListener("click", onToggleMusic);
+    }
+
+    setMusicMuted(muted) {
+      if (!this.musicBtn) return;
+      this.musicBtn.textContent = muted ? "BGM OFF" : "BGM ON";
+      this.musicBtn.setAttribute("aria-pressed", String(Boolean(muted)));
+      this.musicBtn.classList.toggle("hud-btn--muted", Boolean(muted));
+    }
+
+    setBestScore(best) {
+      const formatted = String(Math.max(0, Math.floor(best))).padStart(6, "0");
+      if (this.bestEl) this.bestEl.textContent = formatted;
+      if (this.titleBestEl) this.titleBestEl.textContent = formatted;
+    }
+
+    renderLevelSelect(levels, progress = {}) {
+      if (!this.levelGridEl || typeof document === "undefined" || !document.createElement) return;
+      this.levelGridEl.innerHTML = "";
+      levels.forEach((lvl, idx) => {
+        const rec = progress[lvl.level] || {};
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = `level-card${rec.cleared ? " is-cleared" : ""}`;
+
+        const head = document.createElement("div");
+        head.className = "lc-head";
+        const num = document.createElement("span");
+        num.textContent = `SECTOR ${String(lvl.level).padStart(2, "0")}`;
+        head.appendChild(num);
+        if (rec.cleared) {
+          const chk = document.createElement("span");
+          chk.className = "lc-check";
+          chk.textContent = "✓ CLEARED";
+          head.appendChild(chk);
+        }
+
+        const name = document.createElement("div");
+        name.className = "lc-name";
+        const parts = (lvl.name || "").split("—");
+        name.textContent = (parts[1] || lvl.name || "SECTOR").trim();
+
+        const tags = document.createElement("div");
+        tags.className = "lc-tags";
+        const tagList = [`${lvl.bombs.length} BOMBS`, `${lvl.safeZones.length} ZONES`, `${lvl.timeLimit}s`];
+        if ((lvl.switches || []).length > 0) tagList.push(`${lvl.switches.length} SW`);
+        if ((lvl.movingBarriers || []).length > 0) tagList.push(`${lvl.movingBarriers.length} MOV`);
+        if ((lvl.powerUps || []).length > 0) tagList.push(`${lvl.powerUps.length} PU`);
+        for (const t of tagList) {
+          const chip = document.createElement("span");
+          chip.className = "lc-tag";
+          chip.textContent = t;
+          tags.appendChild(chip);
+        }
+
+        const best = document.createElement("div");
+        best.className = "lc-best";
+        const bestLabel = document.createElement("span");
+        bestLabel.style.color = "var(--text-muted)";
+        bestLabel.style.fontWeight = "500";
+        bestLabel.textContent = "BEST ";
+        const bestVal = document.createElement("span");
+        bestVal.textContent = rec.bestScore ? String(rec.bestScore).padStart(6, "0") : "------";
+        best.appendChild(bestLabel);
+        best.appendChild(bestVal);
+
+        card.appendChild(head);
+        card.appendChild(name);
+        card.appendChild(tags);
+        card.appendChild(best);
+        card.addEventListener("click", () => this._onSelectLevel(idx));
+        this.levelGridEl.appendChild(card);
+      });
     }
 
     setMuted(muted) {
@@ -112,26 +202,25 @@
     }
 
     setScreen(gameState) {
+      const isMenu = gameState === BombSweep.GameState.MENU;
+      const isSelect = gameState === BombSweep.GameState.LEVEL_SELECT;
       const isBriefing = gameState === BombSweep.GameState.BRIEFING;
       const isPlaying = gameState === BombSweep.GameState.PLAYING;
+      const isPaused = gameState === BombSweep.GameState.PAUSED;
       const isGameOver = gameState === BombSweep.GameState.GAME_OVER;
       const isComplete = gameState === BombSweep.GameState.LEVEL_COMPLETE;
 
-      if (this.titleOverlay) {
-        this.titleOverlay.classList.toggle("is-hidden", isBriefing || isPlaying || isGameOver || isComplete);
-      }
-      if (this.briefingOverlay) {
-        this.briefingOverlay.classList.toggle("is-hidden", !isBriefing);
-      }
-      if (this.gameOverOverlay) {
-        this.gameOverOverlay.classList.toggle("is-hidden", !isGameOver);
-      }
-      if (this.completeOverlay) {
-        this.completeOverlay.classList.toggle("is-hidden", !isComplete);
-      }
-      if (this.menuBtn) {
-        this.menuBtn.hidden = !isBriefing && !isPlaying && !isGameOver && !isComplete;
-      }
+      if (this.titleOverlay) this.titleOverlay.classList.toggle("is-hidden", !isMenu);
+      if (this.levelSelectOverlay) this.levelSelectOverlay.classList.toggle("is-hidden", !isSelect);
+      if (this.briefingOverlay) this.briefingOverlay.classList.toggle("is-hidden", !isBriefing);
+      if (this.pauseOverlay) this.pauseOverlay.classList.toggle("is-hidden", !isPaused);
+      if (this.gameOverOverlay) this.gameOverOverlay.classList.toggle("is-hidden", !isGameOver);
+      if (this.completeOverlay) this.completeOverlay.classList.toggle("is-hidden", !isComplete);
+
+      if (this.pauseBtn) this.pauseBtn.hidden = !isPlaying;
+      if (this.hudRestartBtn) this.hudRestartBtn.hidden = !isPlaying && !isPaused;
+      if (this.menuBtn) this.menuBtn.hidden = isMenu || isSelect;
+
       if (this.statusDot) {
         this.statusDot.classList.toggle("is-active", isPlaying || isComplete);
         this.statusDot.classList.toggle("is-danger", isGameOver);
@@ -141,6 +230,10 @@
           ? "CLEARED"
           : isGameOver
           ? "DETONATION"
+          : isPaused
+          ? "PAUSED"
+          : isSelect
+          ? "SELECT"
           : isBriefing
           ? "BRIEFING"
           : isPlaying

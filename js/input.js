@@ -11,6 +11,8 @@
       this.onMove = options.onMove || (() => {});
       this.onStart = options.onStart || (() => {});
       this.onDeploy = options.onDeploy || (() => {});
+      this.onPause = options.onPause || (() => {});
+      this.onToggleMusic = options.onToggleMusic || (() => {});
       this.onRestart = options.onRestart || (() => {});
       this.onNextLevel = options.onNextLevel || (() => {});
       this.onMenu = options.onMenu || (() => {});
@@ -106,16 +108,45 @@
       }
 
       if (code === "Escape") {
-        if (!event.repeat) this.onMenu();
+        if (!event.repeat) {
+          if (this.mode === BombSweep.GameState.PLAYING || this.mode === BombSweep.GameState.PAUSED) {
+            this.onPause();
+          } else {
+            this.onMenu();
+          }
+        }
         return;
       }
 
-      if (code === "KeyR" && !event.repeat && this.mode !== BombSweep.GameState.MENU) {
+      if (code === "KeyP" && !event.repeat) {
+        if (this.mode === BombSweep.GameState.PLAYING || this.mode === BombSweep.GameState.PAUSED) {
+          this.onPause();
+        }
+        return;
+      }
+
+      if (code === "KeyM" && !event.repeat) {
+        this.onToggleMusic();
+        return;
+      }
+
+      if (
+        code === "KeyR" &&
+        !event.repeat &&
+        this.mode !== BombSweep.GameState.MENU &&
+        this.mode !== BombSweep.GameState.LEVEL_SELECT
+      ) {
         this.onRestart();
         return;
       }
 
       if (!this.enabled) {
+        if (this.mode === BombSweep.GameState.PAUSED) {
+          if (!event.repeat && (code === "Enter" || code === "Space")) {
+            this.onPause();
+          }
+          return;
+        }
         if (this.mode === BombSweep.GameState.BRIEFING) {
           if (
             !event.repeat &&

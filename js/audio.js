@@ -10,11 +10,15 @@
     constructor() {
       this.ctx = null;
       this.muted = false;
+      this.musicMuted = false;
+      this._musicTimer = null;
+      this._musicStep = 0;
+      this._musicActive = false;
+      this._musicTense = false;
       this._noiseBuffer = null;
     }
 
     unlock() {
-      if (this.muted) return;
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
 
@@ -24,6 +28,9 @@
       }
       if (this.ctx.state === "suspended") {
         this.ctx.resume().catch(() => {});
+      }
+      if (this._musicActive && !this.musicMuted && !this._musicTimer) {
+        this._startMusicLoop();
       }
     }
 
@@ -39,6 +46,125 @@
 
     isMuted() {
       return this.muted;
+    }
+
+    setMusicActive(active, tense = false) {
+      this._musicActive = Boolean(active);
+      this._musicTense = Boolean(tense);
+      if (this._musicActive && !this.musicMuted && this.ctx && this.ctx.state === "running") {
+        this._startMusicLoop();
+      } else if (!this._musicActive || this.musicMuted) {
+        this._stopMusicLoop();
+      }
+    }
+
+    setMusicTense(tense) {
+      this._musicTense = Boolean(tense);
+    }
+
+    toggleMusic() {
+      this.musicMuted = !this.musicMuted;
+      if (!this.musicMuted) {
+        this.unlock();
+        if (this._musicActive) this._startMusicLoop();
+      } else {
+        this._stopMusicLoop();
+      }
+      return this.musicMuted;
+    }
+
+    isMusicMuted() {
+      return this.musicMuted;
+    }
+
+    _startMusicLoop() {
+      if (this._musicTimer) return;
+      // Subtle tactical synth pulse bass + arpeggio (D minor pentatonic)
+      const bass = [73.42, 73.42, 87.31, 73.42, 98.0, 98.0, 82.41, 65.41];
+      const arp = [293.66, 349.23, 440.0, 523.25, 440.0, 349.23, 392.0, 329.63];
+
+      const scheduleStep = () => {
+        if (!this._musicActive || this.musicMuted || !this.ctx || this.ctx.state !== "running") {
+          this._stopMusicLoop();
+          return;
+        }
+        const idx = this._musicStep % bass.length;
+        const bassGain = this._musicTense ? 0.042 : 0.028;
+        const arpGain = this._musicTense ? 0.022 : 0.013;
+
+        // Warm pulsing sub bass
+        this._musicTone(bass[idx], 0.22, "triangle", bassGain);
+        // Subtle off-beat arpeggio shimmer
+        if (this._musicStep % 2 === 0 || this._musicTense) {
+          this._musicTone(arp[idx] * (this._musicTense ? 1.0 : 1.0), 0.14, "sine", arpGain);
+        }
+        // Soft ticking hi-hat pulse in tense moments
+        if (this._musicTense && this._noiseBuffer) {
+          this._musicHat();
+        }
+        this._musicStep++;
+        const tempoMs = this._musicTense ? 215 : 300;
+        this._musicTimer = window.setTimeout(scheduleStep, tempoMs);
+      };
+
+      scheduleStep();
+    }
+
+    _stopMusicLoop() {
+      if (this._musicTimer) {
+        window.clearTimeout(this._musicTimer);
+        this._musicTimer = null;
+      }
+    }
+
+    _musicTone(freq, duration, type, gain) {
+      if (!this.ctx || this.ctx.state !== "running") return;
+      const t0 = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const env = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(gain, t0 + 0.018);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+      osc.connect(env);
+      env.connect(this.ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + duration + 0.02);
+    }
+
+    _musicHat() {
+      if (!this.ctx || !this._noiseBuffer) return;
+      const t0 = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this._noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "highpass";
+      filter.frequency.setValueAtTime(4800, t0);
+      const env = this.ctx.createGain();
+      env.gain.setValueAtTime(0.012, t0);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.045);
+      src.connect(filter);
+      filter.connect(env);
+      env.connect(this.ctx.destination);
+      src.start(t0);
+      src.stop(t0 + 0.05);
+    }
+
+    playClick() {
+      if (!this._ready()) return;
+      this._tone({ freq: 520, endFreq: 680, duration: 0.045, type: "triangle", gain: 0.04 });
+    }
+
+    playPause(paused) {
+      if (!this._ready()) return;
+      this._tone({
+        freq: paused ? 480 : 340,
+        endFreq: paused ? 320 : 540,
+        duration: 0.1,
+        type: "triangle",
+        gain: 0.06,
+      });
     }
 
     _ready() {

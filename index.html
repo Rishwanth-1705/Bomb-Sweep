@@ -29,6 +29,13 @@
 
         <div class="hud-divider" aria-hidden="true"></div>
 
+        <div class="hud-stat hud-stat--best">
+          <span class="hud-label">BEST</span>
+          <span id="hud-best" class="hud-value">000000</span>
+        </div>
+
+        <div class="hud-divider" aria-hidden="true"></div>
+
         <div class="hud-stat">
           <span class="hud-label">TIMER</span>
           <span id="hud-timer" class="hud-value">00:00</span>
@@ -44,7 +51,7 @@
         <div class="hud-divider" aria-hidden="true"></div>
 
         <div class="hud-stat hud-stat--alert">
-          <span class="hud-label">BOMBS LEFT</span>
+          <span class="hud-label">BOMBS</span>
           <span id="hud-bombs" class="hud-value">00</span>
         </div>
 
@@ -57,10 +64,19 @@
       </div>
 
       <div class="hud-actions">
+        <button id="pause-btn" class="hud-btn hud-btn--icon" type="button" hidden title="Pause game (P / Esc)">
+          ❚❚ PAUSE
+        </button>
+        <button id="hud-restart-btn" class="hud-btn hud-btn--icon" type="button" hidden title="Restart level (R)">
+          ↻
+        </button>
+        <button id="music-btn" class="hud-btn" type="button" aria-pressed="false" title="Toggle background music (M)">
+          BGM ON
+        </button>
         <button id="sound-btn" class="hud-btn" type="button" aria-pressed="false" title="Toggle sound effects">
           SFX ON
         </button>
-        <button id="menu-btn" class="hud-btn" type="button" hidden title="Return to title screen (Esc)">
+        <button id="menu-btn" class="hud-btn" type="button" hidden title="Return to title screen">
           MENU
         </button>
       </div>
@@ -125,10 +141,57 @@
               <li><span class="inst-step">3</span><span>Faster saves earn bonus points — don't let any timer hit 0!</span></li>
             </ul>
 
-            <button id="start-btn" class="start-btn" type="button">
-              <span class="start-btn-icon" aria-hidden="true">▶</span>
-              <span>START GAME</span>
-            </button>
+            <div class="title-actions">
+              <button id="start-btn" class="start-btn" type="button">
+                <span class="start-btn-icon" aria-hidden="true">▶</span>
+                <span>START GAME</span>
+              </button>
+              <button id="select-level-btn" class="secondary-btn" type="button">
+                LEVELS
+              </button>
+            </div>
+            <p class="title-best">BEST SCORE: <span id="title-best-score">000000</span></p>
+          </div>
+        </div>
+
+        <!-- Level Selection Overlay -->
+        <div id="level-select-overlay" class="title-overlay is-hidden" role="dialog" aria-labelledby="ls-title">
+          <div class="title-card title-card--wide">
+            <div class="hazard-bar" aria-hidden="true"></div>
+            <p class="title-kicker">SECTOR DIRECTORY // 05 MAPS</p>
+            <h2 id="ls-title" class="game-title game-title--compact">SELECT LEVEL</h2>
+
+            <div id="level-grid" class="level-grid" aria-label="Available levels"></div>
+
+            <div class="gameover-actions">
+              <button id="ls-back-btn" class="secondary-btn" type="button">
+                ← BACK TO MENU
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pause Overlay -->
+        <div id="pause-overlay" class="title-overlay is-hidden" role="dialog" aria-labelledby="pause-title">
+          <div class="title-card title-card--pause">
+            <div class="hazard-bar" aria-hidden="true"></div>
+            <p class="title-kicker">OPERATION HALTED</p>
+            <h2 id="pause-title" class="game-title game-title--compact">PAUSED</h2>
+            <p class="title-subtitle">
+              All bomb timers, barriers, and power-ups are safely paused.
+            </p>
+
+            <div class="pause-actions">
+              <button id="resume-btn" class="start-btn" type="button">
+                <span class="start-btn-icon" aria-hidden="true">▶</span>
+                <span>RESUME</span>
+              </button>
+              <div class="gameover-actions">
+                <button id="pause-restart-btn" class="secondary-btn" type="button">↻ RESTART</button>
+                <button id="pause-levels-btn" class="secondary-btn" type="button">LEVELS</button>
+                <button id="pause-menu-btn" class="secondary-btn" type="button">MENU</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -259,9 +322,11 @@
       <div class="strip-center">
         <span><kbd>WASD</kbd> / <kbd>ARROWS</kbd> MOVE</span>
         <span class="strip-dot" aria-hidden="true">·</span>
+        <span><kbd>P</kbd> / <kbd>ESC</kbd> PAUSE</span>
+        <span class="strip-dot" aria-hidden="true">·</span>
         <span><kbd>R</kbd> RESTART</span>
         <span class="strip-dot" aria-hidden="true">·</span>
-        <span><kbd>ESC</kbd> MENU</span>
+        <span><kbd>M</kbd> BGM</span>
       </div>
 
       <div class="strip-right">

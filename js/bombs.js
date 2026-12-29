@@ -355,7 +355,36 @@
         }
       }
 
-      // Update smoke, ember, and crate debris particles
+      // Update smoke, ember, and crate debris particles (capped for consistent 60fps)
+      if (this.particles.length > 220) {
+        this.particles.splice(0, this.particles.length - 220);
+      }
+
+      // Emit subtle rising ambient fuse sparks on live armed bombs
+      if (tickTimers && this.particles.length < 180) {
+        for (const bomb of this.bombs) {
+          if (bomb.secured || bomb.securing) continue;
+          const isCrit = bomb.remaining <= cfg.criticalThreshold || bomb.chainTriggered;
+          const isWarn = bomb.remaining <= cfg.warnThreshold;
+          const chance = isCrit ? 0.55 : isWarn ? 0.25 : 0.08;
+          if (Math.random() < chance) {
+            this.particles.push({
+              kind: "ember",
+              col: bomb.renderCol + 0.19 + (Math.random() - 0.5) * 0.06,
+              row: bomb.renderRow - 0.34 + (Math.random() - 0.5) * 0.05,
+              vx: (Math.random() - 0.5) * 0.35,
+              vy: -0.45 - Math.random() * 0.45,
+              size: isCrit ? 0.042 : 0.03,
+              age: 0,
+              life: 0.28 + Math.random() * 0.16,
+              drag: 0.96,
+              rot: 0,
+              vRot: 0,
+            });
+          }
+        }
+      }
+
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
         p.age += dt;

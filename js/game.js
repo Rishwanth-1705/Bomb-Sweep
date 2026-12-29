@@ -27,6 +27,8 @@
         onMove: (dx, dy, dir, isFreshTap) => this._handleMove(dx, dy, dir, isFreshTap),
         onStart: () => this.startGame(),
         onDeploy: () => this.deployLevel(),
+        onPause: () => this.togglePause(),
+        onToggleMusic: () => this.toggleMusic(),
         onRestart: () => this.restartGame(),
         onNextLevel: () => this.nextLevel(),
         onMenu: () => this.returnToMenu(),
@@ -57,6 +59,8 @@
       this.pushLimit = null;
       this.movesRemaining = null;
       this.pushesRemaining = null;
+      this.progress = this._loadProgress();
+      this.highScore = this.progress.bestOverall || 0;
 
       this._rafId = null;
       this._lastTimestamp = 0;
@@ -67,6 +71,10 @@
     init() {
       this.hud.bindActions({
         onStart: () => this.startGame(),
+        onOpenLevelSelect: () => this.openLevelSelect(),
+        onCloseLevelSelect: () => this.returnToMenu(),
+        onSelectLevel: (idx) => this.selectLevel(idx),
+        onTogglePause: () => this.togglePause(),
         onDeploy: () => this.deployLevel(),
         onRestart: () => this.restartGame(),
         onNextLevel: () => this.nextLevel(),
@@ -75,8 +83,11 @@
           const muted = this.sound.toggleMute();
           this.hud.setMuted(muted);
         },
+        onToggleMusic: () => this.toggleMusic(),
       });
       this.hud.setMuted(this.sound.isMuted());
+      this.hud.setMusicMuted(this.sound.isMusicMuted());
+      this.hud.setBestScore(this.highScore);
 
       this.input.attach();
       this._bindResize();
@@ -86,6 +97,115 @@
 
       this._lastTimestamp = performance.now();
       this._loop(this._lastTimestamp);
+    }
+
+    openLevelSelect() {
+      this.sound.unlock();
+      this.sound.playClick();
+      this.state = BombSweep.GameState.LEVEL_SELECT;
+      this.sound.setMusicActive(false);
+      this.input.setMode(this.state);
+      this.input.setMovementEnabled(false);
+      this.hud.renderLevelSelect(BombSweep.Config.LEVELS, this.progress.levels || {});
+      this.hud.setScreen(this.state);
+    }
+
+    selectLevel(index) {
+      const levels = BombSweep.Config.LEVELS;
+      const safeIdx = Math.max(0, Math.min(levels.length - 1, index));
+      this.sound.unlock();
+      this.sound.playClick();
+      this.levelIndex = safeIdx;
+      this.levelStartScore = 0;
+      this._resetRunState(0);
+
+      const levelCfg = levels[safeIdx];
+      if (levelCfg.briefing && levelCfg.briefing.length > 0) {
+        this.state = BombSweep.GameState.BRIEFING;
+        this.sound.setMusicActive(false);
+        this.input.setMode(this.state);
+        this.input.setMovementEnabled(false);
+        this.hud.showBriefing(levelCfg);
+        this._syncHud();
+        return;
+      }
+
+      this.state = BombSweep.GameState.PLAYING;
+      this.input.setMode(this.state);
+      this.input.setMovementEnabled(true);
+      this.hud.setScreen(this.state);
+      this._syncHud();
+      this.sound.playStart();
+      this.sound.setMusicActive(true, false);
+    }
+
+    togglePause() {
+      if (this.pendingGameOver || this.pendingLevelComplete) return;
+      if (this.state === BombSweep.GameState.PLAYING) {
+        this.state = BombSweep.GameState.PAUSED;
+        this.input.setMode(this.state);
+        this.input.setMovementEnabled(false);
+        this.sound.setMusicActive(false);
+        this.sound.playPause(true);
+        this.hud.setScreen(this.state);
+      } else if (this.state === BombSweep.GameState.PAUSED) {
+        this.state = BombSweep.GameState.PLAYING;
+        this.input.setMode(this.state);
+        this.input.setMovementEnabled(true);
+        this.sound.playPause(false);
+        this.sound.setMusicActive(true, this._isTenseMusic());
+        this.hud.setScreen(this.state);
+      }
+    }
+
+    toggleMusic() {
+      const muted = this.sound.toggleMusic();
+      this.hud.setMusicMuted(muted);
+    }
+
+    _isTenseMusic() {
+      const urgent = this.bombs.getMostUrgentBomb();
+      return Boolean((urgent && urgent.remaining <= 5.0) || (this.timeRemaining > 0 && this.timeRemaining <= 10));
+    }
+
+    _loadProgress() {
+      try {
+        const raw = window.localStorage && window.localStorage.getItem("bombSweepProgress");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object") {
+            return { bestOverall: Number(parsed.bestOverall) || 0, levels: parsed.levels || {} };
+          }
+        }
+      } catch (_err) {
+        // Ignore storage errors (e.g., restricted file:// contexts)
+      }
+      return { bestOverall: 0, levels: {} };
+    }
+
+    _saveProgress() {
+      try {
+        if (window.localStorage) {
+          window.localStorage.setItem("bombSweepProgress", JSON.stringify(this.progress));
+        }
+      } catch (_err) {
+        // Ignore storage errors
+      }
+    }
+
+    _recordLevelWin(levelNum, levelPoints, totalPoints) {
+      if (!this.progress.levels) this.progress.levels = {};
+      const prev = this.progress.levels[levelNum] || { cleared: false, bestScore: 0 };
+      this.progress.levels[levelNum] = {
+        cleared: true,
+        bestScore: Math.max(prev.bestScore || 0, Math.floor(levelPoints)),
+      };
+      if (totalPoints > this.highScore) {
+        this.highScore = Math.floor(totalPoints);
+        this.progress.bestOverall = this.highScore;
+        this.hud.setBestScore(this.highScore);
+      }
+      this._saveProgress();
     }
 
     startGame() {
@@ -101,6 +221,7 @@
       this.hud.setScreen(this.state);
       this._syncHud();
       this.sound.playStart();
+      this.sound.setMusicActive(true, false);
     }
 
     restartGame() {
@@ -113,6 +234,7 @@
       this.hud.setScreen(this.state);
       this._syncHud();
       this.sound.playStart();
+      this.sound.setMusicActive(true, false);
     }
 
     nextLevel() {
@@ -133,6 +255,7 @@
       if (levelCfg.briefing && levelCfg.briefing.length > 0) {
         // Pause timers and show clear sector instructions before play starts
         this.state = BombSweep.GameState.BRIEFING;
+        this.sound.setMusicActive(false);
         this.input.setMode(this.state);
         this.input.setMovementEnabled(false);
         this.hud.showBriefing(levelCfg);
@@ -146,6 +269,7 @@
       this.hud.setScreen(this.state);
       this._syncHud();
       this.sound.playStart();
+      this.sound.setMusicActive(true, false);
     }
 
     deployLevel() {
@@ -157,6 +281,7 @@
       this.hud.setScreen(this.state);
       this._syncHud();
       this.sound.playStart();
+      this.sound.setMusicActive(true, false);
     }
 
     returnToMenu() {
@@ -167,6 +292,7 @@
       this.levelStartScore = 0;
       this.input.setMode(this.state);
       this.input.setMovementEnabled(false);
+      this.sound.setMusicActive(false);
       this._resetRunState(0);
       this.hud.setScreen(this.state);
       this._syncHud();
@@ -180,6 +306,7 @@
       this.gameOverTimer = BombSweep.Config.BOMB.gameOverDelay;
       this.detonationSector = this.grid.getSectorLabel(bomb.col, bomb.row);
       this.input.setMovementEnabled(false);
+      this.sound.setMusicActive(false);
       this.hud.setStatus("DETONATION", "danger");
     }
 
@@ -194,6 +321,7 @@
       this.gameOverTimer = 0.25;
       this.detonationSector = "";
       this.input.setMovementEnabled(false);
+      this.sound.setMusicActive(false);
       this.sound.playBump();
       this.hud.setStatus("TIME UP", "danger");
       this._syncHud();
@@ -209,6 +337,7 @@
       this.gameOverTimer = 0.35;
       this.detonationSector = "";
       this.input.setMovementEnabled(false);
+      this.sound.setMusicActive(false);
       this.sound.playBump();
       this.hud.setStatus(cause === "pushes" ? "NO PUSHES" : "NO MOVES", "danger");
       this._syncHud();
@@ -246,8 +375,10 @@
       this.efficiencyBonusAwarded = moveEff + pushEff;
       this.clearBonusAwarded = scoreCfg.levelClearBonus;
       this.score += this.efficiencyBonusAwarded + this.clearBonusAwarded;
+      this._recordLevelWin(this.level, this.score - this.levelStartScore, this.score);
 
       this.input.setMovementEnabled(false);
+      this.sound.setMusicActive(false);
       this.sound.playAllSecured();
       this.hud.setStatus("ALL SECURED", "active");
       this._syncHud();
@@ -514,6 +645,7 @@
               this._triggerTimeoutGameOver();
             }
           }
+          this.sound.setMusicTense(!isFrozen && this._isTenseMusic());
 
           this.input.update(dt);
 
@@ -584,6 +716,12 @@
         },
       });
       this.player.update(dt);
+
+      // Update live high-score badge during active play
+      if (this.score > this.highScore) {
+        this.highScore = Math.floor(this.score);
+        this.hud.setBestScore(this.highScore);
+      }
 
       this.renderer.render({
         grid: this.grid,
